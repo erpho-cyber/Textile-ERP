@@ -435,7 +435,9 @@ async function assertDyeingWanted(process, orderId, tx = prisma) {
 async function downstreamUsage(dyeIssueId) {
   const [receipts, gatePasses] = await Promise.all([
     prisma.dyeingReceipt.count({ where: { dyeIssueId, deletedAt: null } }),
-    prisma.gatePass.count({ where: { dyeIssueId, deletedAt: null } }),
+    prisma.gatePass.count({
+      where: { OR: [{ dyeIssueId }, { extraLines: { some: { dyeIssueId } } }], deletedAt: null },
+    }),
   ]);
   return { receipts, gatePasses, total: receipts + gatePasses };
 }
@@ -588,7 +590,7 @@ export async function getById(id) {
   const [usage, gatePasses, movements] = await Promise.all([
     downstreamUsage(id),
     prisma.gatePass.findMany({
-      where: { dyeIssueId: id, deletedAt: null },
+      where: { OR: [{ dyeIssueId: id }, { extraLines: { some: { dyeIssueId: id } } }], deletedAt: null },
       orderBy: { gatePassDate: 'asc' },
       select: {
         id: true,

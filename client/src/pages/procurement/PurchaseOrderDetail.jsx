@@ -30,7 +30,7 @@ import { Detail, DetailGrid, TraceChain } from '../shared/Detail.jsx';
 import { fmtDate, fmtMoney, fmtNum } from '../../utils/format.js';
 import PurchaseOrderForm from './PurchaseOrderForm.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
-import { PartOfDocument } from './DocumentPages.jsx';
+import { CloseLineDialog, PartOfDocument, canCloseShort } from './DocumentPages.jsx';
 
 export default function PurchaseOrderDetail() {
   const { id } = useParams();
@@ -44,6 +44,7 @@ export default function PurchaseOrderDetail() {
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState(null); // approve | reject | reopen
   const [deleting, setDeleting] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   const canEdit = can('PURCHASE_ORDER.EDIT');
   // F-10: the permission says what this ROLE may do; `canApprove` from the
@@ -116,6 +117,11 @@ export default function PurchaseOrderDetail() {
             {canEdit && editable.canEdit && (
               <button type="button" className="btn" onClick={() => setEditing(true)}>
                 Edit
+              </button>
+            )}
+            {canEdit && canCloseShort(po) && (
+              <button type="button" className="btn" onClick={() => setClosing(true)}>
+                Close
               </button>
             )}
             {/*
@@ -374,6 +380,18 @@ export default function PurchaseOrderDetail() {
       )}
 
       <WorkflowTrail history={history} />
+
+      {closing && (
+        <CloseLineDialog
+          line={po}
+          onCancel={() => setClosing(false)}
+          onDone={async (closed) => {
+            setClosing(false);
+            setBanner({ kind: 'success', text: `${closed.poId} closed - ${String(closed.status).toLowerCase()}.` });
+            await load();
+          }}
+        />
+      )}
 
       {editing && (
         <Modal title={`Edit ${po.poId}`} size="wide" onClose={() => setEditing(false)}>

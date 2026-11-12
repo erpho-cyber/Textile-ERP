@@ -150,7 +150,7 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
   } = useForm({
     resolver: zodResolver(schema),
     defaultValues: isNew
-      ? { orderDate: today(), orderQty: '', excessPctInput: '', ...saved0?.values }
+      ? { orderDate: today(), orderQty: '', excessPctInput: '', currency: 'INR', ...saved0?.values }
       : {
           orderNo: order.orderNo,
           orderDate: asDateInput(order.orderDate),
@@ -230,7 +230,8 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
   }, [buyerId]);
 
   // Defaults that the workbook marks "Auto": Bill To from the buyer, and
-  // currency / ship mode from the buyer's standing terms.
+  // ship mode from the buyer's standing terms. Currency is not one of them:
+  // orders are priced in rupees whatever the buyer's own currency is.
   // A restored draft already holds the buyer's terms - possibly edited - so
   // its buyer counts as filled in, not as a fresh pick to fill from.
   const buyerRef = useRef(saved0?.values?.buyerId ?? null);
@@ -242,7 +243,6 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
     buyerRef.current = buyerId;
     if (isNew || !first) {
       setValue('billTo', [buyer.buyerName, buyer.address].filter(Boolean).join(', '));
-      if (buyer.currency) setValue('currency', buyer.currency);
       if (buyer.shipMode) setValue('shipMode', buyer.shipMode);
       if (buyer.priceTerms) setValue('priceTerms', buyer.priceTerms);
       if (buyer.paymentTerms) setValue('paymentTerms', buyer.paymentTerms);
@@ -501,12 +501,6 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
 
   // Shown, never sent: the server derives the stored value the same way.
   const currency = watch('currency');
-  const qtyNow = Number(watch('orderQty'));
-  const priceNow = Number(watch('unitPrice'));
-  const valuePreview =
-    !multiLine && watch('unitPrice') && qtyNow > 0 && Number.isFinite(priceNow)
-      ? (qtyNow * priceNow).toLocaleString('en-IN', { maximumFractionDigits: 2 })
-      : null;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
@@ -751,15 +745,6 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
           <Field
             label={`Unit Price${currency ? ` (${currency})` : ''}`}
             error={errors.unitPrice?.message}
-            hint={
-              gridMode
-                ? 'Priced per colorway in the grid above.'
-                : multiLine
-                ? 'This order has several styles - price each line from the order screen.'
-                : valuePreview
-                  ? `Order value ${valuePreview}${currency ? ` ${currency}` : ''}`
-                  : 'Price per piece. Leave blank until it is agreed.'
-            }
             htmlFor="unitPrice"
           >
             <TextInput
@@ -774,18 +759,11 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
           </Field>
 
           {/* Filled from the Buyer Master when the buyer is chosen, so folded:
-              opened only to change them for this one order. */}
-          <CollapsibleSection title="Buyer terms" summary="Bill To, Price Terms, Payment Terms — from the buyer">
+              opened only to change it for this one order. Price and payment
+              terms are still copied from the buyer and saved, just not shown. */}
+          <CollapsibleSection title="Buyer terms" summary="Bill To — from the buyer">
             <Field label="Bill To" hint="Defaults from the Buyer Master." className="span-2" htmlFor="billTo">
               <TextArea id="billTo" rows={2} {...register('billTo')} />
-            </Field>
-
-            <Field label="Price Terms" hint="Incoterm - FOB, CIF. Defaults from the buyer." htmlFor="priceTerms">
-              <TextInput id="priceTerms" {...register('priceTerms')} />
-            </Field>
-
-            <Field label="Payment Terms" hint="Defaults from the buyer." className="span-2" htmlFor="paymentTerms">
-              <TextInput id="paymentTerms" {...register('paymentTerms')} />
             </Field>
           </CollapsibleSection>
 

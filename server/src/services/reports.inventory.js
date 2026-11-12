@@ -100,6 +100,16 @@ const ROLL_ITEM = {
   fabricName: true,
 };
 
+/** One roll's fabric on a cut pieces receipt - roll 1 or a further roll. */
+const RECEIPT_ROLL = {
+  issuedQty: true,
+  consumedQty: true,
+  wastageQty: true,
+  fabricDamageQty: true,
+  remnantQty: true,
+  fabricIssue: { select: { roll: { select: ROLL_ITEM } } },
+};
+
 function supplierKey(roll) {
   return `${roll.vendorId ?? 'none'}|${roll.inventoryItemId ?? `name:${roll.fabricName ?? ''}`}`;
 }
@@ -350,17 +360,18 @@ async function supplierYieldReport(q) {
       },
     }),
     prisma.cutPiecesReceipt.findMany({
-      where: { ...notDeleted, stockPostedAt: { not: null }, fabricIssue: { roll: scope } },
+      where: {
+        ...notDeleted,
+        stockPostedAt: { not: null },
+        // Any roll of the lay, not only roll 1.
+        OR: [{ fabricIssue: { roll: scope } }, { extraRolls: { some: { fabricIssue: { roll: scope } } } }],
+      },
       select: {
-        issuedQty: true,
-        consumedQty: true,
-        wastageQty: true,
-        fabricDamageQty: true,
-        remnantQty: true,
+        ...RECEIPT_ROLL,
         pcsReceived: true,
         pcsRejected: true,
         style: { select: { avgFabricUtilizationPerPc: true } },
-        fabricIssue: { select: { roll: { select: ROLL_ITEM } } },
+        extraRolls: { select: RECEIPT_ROLL },
       },
     }),
     prisma.fabricScrutiny.findMany({
@@ -460,23 +471,35 @@ async function supplierYieldReport(q) {
   }
 
   for (const r of receipts) {
-    const roll = r.fabricIssue?.roll;
-    const s = roll && suppliers.get(supplierKey(roll));
-    if (!s) continue;
-    const used = D(r.consumedQty).plus(D(r.wastageQty)).plus(D(r.fabricDamageQty));
-    s.cutIssued = s.cutIssued.plus(D(r.issuedQty));
-    s.consumed = s.consumed.plus(D(r.consumedQty));
-    s.wasted = s.wasted.plus(D(r.wastageQty)).plus(D(r.fabricDamageQty));
-    s.remnant = s.remnant.plus(D(r.remnantQty));
-    s.pcs = s.pcs.plus(D(r.pcsReceived));
-    s.damagedPcs = s.damagedPcs.plus(D(r.pcsRejected));
-    // A receipt freezes no standard, so the style's fabric per piece as it
-    // stands is used. Cloth was cut for the rejected pieces too.
-    const std = D(r.style?.avgFabricUtilizationPerPc);
-    if (std.greaterThan(0) && used.greaterThan(0)) {
-      s.planned = s.planned.plus(std.mul(D(r.pcsReceived).plus(D(r.pcsRejected))));
-      s.actual = s.actual.plus(used);
-    }
+    // The fabric is accounted for roll by roll, and the rolls of one lay can
+    // come from different suppliers. Each roll's supplier is credited with
+    // its own cloth, and with the pieces in the share of the cloth it gave.
+    const lay = [r, ...r.extraRolls];
+    const layConsumed = lay.reduce((a, l) => a.plus(D(l.consumedQty)), ZERO);
+    lay.forEach((l, i) => {
+      const roll = l.fabricIssue?.roll;
+      const s = roll && suppliers.get(supplierKey(roll));
+      if (!s) return;
+      const share = layConsumed.greaterThan(0)
+        ? D(l.consumedQty).div(layConsumed)
+        : D(i === 0 ? 1 : 0);
+      const pcs = D(r.pcsReceived).mul(share);
+      const rejected = D(r.pcsRejected).mul(share);
+      const used = D(l.consumedQty).plus(D(l.wastageQty)).plus(D(l.fabricDamageQty));
+      s.cutIssued = s.cutIssued.plus(D(l.issuedQty));
+      s.consumed = s.consumed.plus(D(l.consumedQty));
+      s.wasted = s.wasted.plus(D(l.wastageQty)).plus(D(l.fabricDamageQty));
+      s.remnant = s.remnant.plus(D(l.remnantQty));
+      s.pcs = s.pcs.plus(pcs);
+      s.damagedPcs = s.damagedPcs.plus(rejected);
+      // A receipt freezes no standard, so the style's fabric per piece as it
+      // stands is used. Cloth was cut for the rejected pieces too.
+      const std = D(r.style?.avgFabricUtilizationPerPc);
+      if (std.greaterThan(0) && used.greaterThan(0)) {
+        s.planned = s.planned.plus(std.mul(pcs.plus(rejected)));
+        s.actual = s.actual.plus(used);
+      }
+    });
   }
 
   for (const sc of scrutinies) {

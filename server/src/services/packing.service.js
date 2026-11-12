@@ -177,6 +177,8 @@ export async function orderOptions() {
         pcsPacked: f.flow.packed.toString(),
         boxesPacked: f.flow.boxesPacked.toString(),
         pcsAvailable: f.flow.awaitingPacking.toString(),
+        // On a Dispatched or Delivered dispatch - gone, not merely chosen.
+        pcsShipped: f.flow.shipped.toString(),
       };
     })
     .sort((a, b) => a.orderNo.localeCompare(b.orderNo) || String(a.styleNo).localeCompare(String(b.styleNo)));

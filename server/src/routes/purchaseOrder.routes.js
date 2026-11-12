@@ -6,7 +6,9 @@ import { idParam } from '../validators/common.validator.js';
 import {
   approvePoSchema,
   createPoSchema,
+  closePoSchema,
   createPoDocumentSchema,
+  documentAddressSchema,
   poListQuery,
   poOptionsQuery,
   previewPoSchema,
@@ -62,6 +64,12 @@ router.get(
   validate({ params: idParam }),
   c.printDocument,
 );
+router.patch(
+  '/documents/:id/address',
+  can('PURCHASE_ORDER.EDIT'),
+  validate({ params: idParam, body: documentAddressSchema }),
+  c.setDocumentAddress,
+);
 router.post(
   '/documents/:id/approve',
   can('PURCHASE_ORDER.APPROVE'),
@@ -92,6 +100,14 @@ router.patch(
   c.update,
 );
 router.delete('/:id', can('PURCHASE_ORDER.DELETE'), validate({ params: idParam }), c.remove);
+
+/** The rest of a line is not coming: close it at what arrived. */
+router.post(
+  '/:id/close',
+  can('PURCHASE_ORDER.EDIT'),
+  validate({ params: idParam, body: closePoSchema }),
+  c.closeShort,
+);
 
 /** The fulfilment status - about goods, so it belongs to whoever edits the PO. */
 router.patch(

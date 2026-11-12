@@ -209,11 +209,6 @@ describe('input schemas', () => {
     assert.equal('defectPct' in parsed, false);
   });
 
-  test('the Final Checker Report needs no order', () => {
-    const { create } = schemasFor('finalChecker');
-    assert.equal(create.safeParse({ checkerId: ID, styleId: ID, totalPcsChecked: 10, totalDefect: 1 }).success, true);
-  });
-
   test('an update may send any subset', () => {
     const { update } = schemasFor('reconciliation');
     assert.equal(update.safeParse({ remarks: 'checked' }).success, true);
@@ -227,8 +222,8 @@ describe('every register is wired end to end', () => {
   const datasets = new Map(allDatasets().map((d) => [d.key, d]));
   const lists = new Set(masterLists.map((l) => l.code));
 
-  test('five registers, packing and dispatch not among them', () => {
-    assert.deepEqual(Object.keys(REGISTERS), ['internalQc', 'finalChecker', 'finishedChecker', 'spotRectification', 'reconciliation']);
+  test('four registers, packing and dispatch not among them', () => {
+    assert.deepEqual(Object.keys(REGISTERS), ['internalQc', 'finishedChecker', 'spotRectification', 'reconciliation']);
     for (const reg of Object.values(REGISTERS)) {
       assert.doesNotMatch(reg.module, /PACKING|NEEDLE|DISPATCH/);
     }
@@ -254,7 +249,7 @@ describe('every register is wired end to end', () => {
 
   test('every table is on the audit trail', () => {
     for (const table of [
-      'internal_quality_checks', 'internal_quality_defects', 'final_checker_reports', 'finished_checker_records',
+      'internal_quality_checks', 'internal_quality_defects', 'finished_checker_records',
       'external_qc_inspection_lines', 'spot_rectifications', 'reconciliation_reports',
     ]) {
       assert.ok(AUDITED[table], `${table} is not audited`);

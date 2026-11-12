@@ -202,6 +202,16 @@ export function fmtOrderStyle(o) {
   return [o?.orderNo, o?.style?.styleNo ?? o?.styleNo, orderBuyer(o)].filter(Boolean).join(' · ');
 }
 
+/** A BOM material an order needs - "Accessories / Button · Navy · 510 Pcs". */
+export function fmtBomMaterial(m) {
+  const what = m.subCategory || [m.accessoriesItem, m.accessoryType].filter(Boolean).join(' ');
+  return [
+    [m.itemCategory, what].filter(Boolean).join(' / '),
+    m.colorCode,
+    `${fmtNum(m.qty, { decimals: 4 })} ${m.uom}`,
+  ].filter(Boolean).join(' · ');
+}
+
 function orderBuyer(o) {
   return fmtBuyer(o?.buyer ?? { buyerName: o?.buyerName, buyerCode: o?.buyerCode });
 }

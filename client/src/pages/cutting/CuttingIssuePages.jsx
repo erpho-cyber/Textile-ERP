@@ -435,8 +435,8 @@ export function CuttingIssueDetail() {
               sub={c.planApproval?.approvedByName}
               mono
             />
-            <Detail label="Fabric issue" value={c.fabricIssue?.issueNo} mono />
-            <Detail label="Roll" value={c.fabricIssue?.roll?.rollNo} mono />
+            <Detail label={c.fabricIssues?.length > 1 ? 'Fabric issues' : 'Fabric issue'} value={c.traceability?.fabricIssueNo} mono />
+            <Detail label={c.fabricIssues?.length > 1 ? 'Rolls' : 'Roll'} value={c.traceability?.rollNo} mono />
             <Detail label="Posted by" value={c.postedByName} />
             <Detail label="Posted at" value={c.postedAt ? fmtDateTime(c.postedAt) : null} />
             {c.remarks && <Detail label="Remarks" value={c.remarks} className="span-2" />}
@@ -491,7 +491,7 @@ function PostDialog({ challan, onCancel, onDone }) {
         orderId: challan.order?.id,
         planningId: challan.planning?.id ?? null,
         planApprovalId: challan.planApproval?.id ?? null,
-        fabricIssueId: challan.fabricIssue?.id ?? null,
+        fabricIssueIds: (challan.fabricIssues ?? []).map((f) => f.id),
         containerNo: challan.containerNo ?? null,
         firmName: challan.firmName,
         unitWiseCuttingPcsToBeIssued: String(challan.unitWiseCuttingPcsToBeIssued),

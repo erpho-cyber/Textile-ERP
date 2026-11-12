@@ -380,23 +380,19 @@ export async function update(id, input, actor) {
           ? { rate: blank(l.rate) ? null : D(l.rate), rateSource: blank(l.rate) ? null : l.rateSource || 'manual' }
           : {}),
       };
+      // The amount goes in with the rate: amount_follows_rate refuses a row
+      // holding one without the other, even for the moment before recompute().
       if (l.id) {
         if (!byId.has(l.id)) throw ApiError.badRequest('That line is not on this sheet', { field: `lines.${i}.id` });
-        await tx.styleCostSheetLine.update({ where: { id: l.id }, data });
+        const merged = { ...byId.get(l.id), ...data };
+        await tx.styleCostSheetLine.update({ where: { id: l.id }, data: { ...data, ...costLine(merged) } });
       } else {
         if (!l.itemCategory || !l.uom || blank(l.consumption)) {
           throw ApiError.badRequest('A new line needs a category, a UOM and a consumption', { field: `lines.${i}` });
         }
+        const fresh = { itemCategory: l.itemCategory, uom: l.uom, consumption: D(l.consumption), wastagePct: D(0), rate: null, ...data };
         await tx.styleCostSheetLine.create({
-          data: {
-            costSheetId: id,
-            lineNo: nextLineNo++,
-            grossConsumption: 0,
-            itemCategory: l.itemCategory,
-            uom: l.uom,
-            consumption: D(l.consumption),
-            ...data,
-          },
+          data: { costSheetId: id, lineNo: nextLineNo++, ...fresh, ...costLine(fresh) },
         });
       }
     }

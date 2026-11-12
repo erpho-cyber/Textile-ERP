@@ -111,20 +111,22 @@ export function NeedleList() {
               No orders are ready for Needle Checking. Record approved pieces in <Link to="/external-qc">External QC</Link> first.
             </Alert>
           )}
-          <div className="form-grid four">
-            <Field label="Order No · Style" required className="span-2">
-              <RecordSelect value={key} onChange={(e) => choose(e.target.value)} options={options} getValue={(o) => o.key} getLabel={optionLabel} placeholder={options.length ? 'Choose the order' : 'No External QC approved orders'} />
-            </Field>
-            <Field label="Order qty"><div className="unit-fact">{n0(sheet?.orderQty ?? chosen?.orderQty)}</div></Field>
-            <Field label="Size group"><div className="unit-fact">{sheet?.sizeGroup || '-'}</div></Field>
-            <Field label="External QC approved"><div className="unit-fact">{sheet ? n0(sheet.flow.approved) : '-'}</div></Field>
-            <Field label="Needle-checked"><div className="unit-fact"><strong>{sheet ? n0(sheet.flow.needleChecked) : '-'}</strong></div></Field>
-            <Field label="Waiting to be checked"><div className="unit-fact">{sheet ? n0(sheet.flow.awaitingNeedle) : '-'}</div></Field>
-            <Field label="Packed"><div className="unit-fact">{sheet ? n0(sheet.flow.packed) : '-'}</div></Field>
-            <Field label="A full carton" className="span-2" hint="One piece to a bag. Set on the Style master.">
-              <div className="unit-fact">{cartonMakeUp(sheet)}</div>
-            </Field>
-          </div>
+          <Field label="Order No · Style" required className="sheet-picker">
+            <RecordSelect value={key} onChange={(e) => choose(e.target.value)} options={options} getValue={(o) => o.key} getLabel={optionLabel} placeholder={options.length ? 'Choose the order' : 'No External QC approved orders'} />
+          </Field>
+          {/* Read-only figures, so they are not drawn as fields - and not drawn
+              at all until there is an order for them to be about. */}
+          {key && (
+            <dl className="fact-strip">
+              <div><dt>Order qty</dt><dd>{n0(sheet?.orderQty ?? chosen?.orderQty)}</dd></div>
+              <div><dt>Size group</dt><dd>{sheet?.sizeGroup || '-'}</dd></div>
+              <div><dt>External QC approved</dt><dd>{sheet ? n0(sheet.flow.approved) : '-'}</dd></div>
+              <div className="is-key"><dt>Needle-checked</dt><dd>{sheet ? n0(sheet.flow.needleChecked) : '-'}</dd></div>
+              <div><dt>Waiting to be checked</dt><dd>{sheet ? n0(sheet.flow.awaitingNeedle) : '-'}</dd></div>
+              <div><dt>Packed</dt><dd>{sheet ? n0(sheet.flow.packed) : '-'}</dd></div>
+              <div className="is-wide"><dt>A full carton</dt><dd>{cartonMakeUp(sheet)}</dd></div>
+            </dl>
+          )}
         </div>
       </div>
 
@@ -178,7 +180,7 @@ export function NeedleList() {
             </tbody>
             <tfoot>
               <tr>
-                <td><strong>Total</strong></td>
+                <td colSpan={2}><strong>Total</strong></td>
                 <td className="num"><strong>{n0(sheet.totals.cartons)}</strong></td>
                 <td />
                 {SIZES.map((k) => <td key={k} className="num"><strong>{sheet.totals[k] ? n0(sheet.totals[k]) : ''}</strong></td>)}

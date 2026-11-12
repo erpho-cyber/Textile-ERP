@@ -35,6 +35,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { fmtNum } from '../utils/format.js';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock.js';
 
 /**
  * A big, tappable row for choosing a roll, a document or a unit.
@@ -75,6 +76,8 @@ export function PickerList({
   items,
   loading,
   selectedId,
+  /** Several chosen at once - each tap then toggles its row. Overrides selectedId. */
+  selectedIds,
   onSelect,
   getId = (i) => i.id,
   render,
@@ -124,7 +127,10 @@ export function PickerList({
           const id = getId(item);
           return (
             <div key={id}>
-              {render(item, { selected: id === selectedId, select: () => onSelect(id, item) })}
+              {render(item, {
+                selected: selectedIds ? selectedIds.includes(id) : id === selectedId,
+                select: () => onSelect(id, item),
+              })}
             </div>
           );
         })}
@@ -300,18 +306,14 @@ export function ConfirmSheet({
   onCancel,
   busy,
 }) {
+  useBodyScrollLock(open);
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
       if (e.key === 'Escape' && !busy) onCancel?.();
     };
     document.addEventListener('keydown', onKey);
-    const { overflow } = document.body.style;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [open, onCancel, busy]);
 
   if (!open) return null;

@@ -2399,6 +2399,7 @@ model PurchaseOrder {
   receivedQty Decimal @default(0) @map("received_qty") @db.Decimal(18, 4)
 
   gatePasses GatePass[]
+  gatePassLines GatePassLine[]
   grns       Grn[]
 
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -2557,6 +2558,10 @@ model GatePass {
 
   grns Grn[]
 
+  /// The further PO or job-work lines the same delivery brought. The columns
+  /// above are line 1; these are lines 2 onwards. See GatePassLine.
+  extraLines GatePassLine[]
+
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById String?   @map("created_by_id") @db.Uuid
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -2575,6 +2580,50 @@ model GatePass {
   @@index([deletedAt])
   @@map("gate_passes")
 }
+
+/// ---------------------------------------------------------------------------
+///  ONE LORRY, SEVERAL LINES
+/// ---------------------------------------------------------------------------
+///
+///  A vendor's lorry often brings several lines of one PO at once - fabric,
+///  handles and buttons - and the gate writes ONE pass for it. The pass's own
+///  columns stay line 1, so every list, report and link that reads them is
+///  unchanged; each further line the delivery was allocated to is a row here,
+///  with the same quantities line 1 carries.
+///
+///  One GRN receives the whole delivery: each of its lines names this pass,
+///  and the receipt fills the received quantity of the line it booked.
+model GatePassLine {
+  id String @id @default(uuid()) @db.Uuid
+
+  gatePassId String   @map("gate_pass_id") @db.Uuid
+  gatePass   GatePass @relation(fields: [gatePassId], references: [id], onDelete: Cascade)
+  /// 2 onwards - line 1 is the pass itself.
+  lineNo     Int      @map("line_no")
+
+  /// As on the pass: the number as printed, and the document behind it.
+  linkedDocNo     String         @map("linked_doc_no") @db.VarChar(40)
+  purchaseOrderId String?        @map("purchase_order_id") @db.Uuid
+  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
+  dyeIssueId      String?        @map("dye_issue_id") @db.Uuid
+  dyeIssue        DyeIssue?      @relation(fields: [dyeIssueId], references: [id], onDelete: SetNull)
+
+  item         String   @db.VarChar(80)
+  qty          Decimal  @db.Decimal(18, 4)
+  uom          String   @db.VarChar(20)
+  receivedQty  Decimal? @map("received_qty") @db.Decimal(18, 4)
+  /// (qty - receivedQty) / qty, the pass's own formula and sign.
+  variationPct Decimal  @default(0) @map("variation_pct") @db.Decimal(9, 6)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([gatePassId, lineNo])
+  @@index([purchaseOrderId])
+  @@index([dyeIssueId])
+  @@map("gate_pass_lines")
+}
+
 
 // ===========================================================================
 //  9. GRN (GOODS RECEIPT NOTE)
@@ -3427,8 +3476,12 @@ model FabricIssue {
 
   dyeIssues         DyeIssue[]         @relation("JobWorkFirstIssue")
   cuttingIssues     CuttingIssue[]
+  /// ...and as a further fabric issue of a challan cut from several.
+  cuttingIssueLinks CuttingIssueFabricIssue[]
   /// The receipts that accounted for this issue's cloth on the cutting floor.
-  cutPiecesReceipts CutPiecesReceipt[]
+  cutPiecesReceipts     CutPiecesReceipt[]
+  /// ...as roll 2 onwards of a receipt cut from several rolls.
+  cutPiecesReceiptRolls CutPiecesReceiptRoll[]
 
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById String?   @map("created_by_id") @db.Uuid
@@ -3621,6 +3674,7 @@ model DyeIssue {
 
   receipts   DyeingReceipt[]
   gatePasses GatePass[]
+  gatePassLines GatePassLine[]
 
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById String?   @map("created_by_id") @db.Uuid
@@ -4647,6 +4701,10 @@ model CutPiecesReceipt {
   //
   //  All zero on a receipt that carries no fabric - a lot whose cloth was
   //  accounted for on another receipt of the same cut.
+  //
+  //  ROLL-WISE. A lay is spread from several rolls, and each roll is
+  //  accounted for on its own, against the fabric issue that put it on the
+  //  floor. These columns are roll 1; rolls 2 onwards are `extraRolls`.
 
   /// The fabric issue that put this cloth on the cutting floor.
   fabricIssueId   String?      @map("fabric_issue_id") @db.Uuid
@@ -4662,6 +4720,9 @@ model CutPiecesReceipt {
   /// are fixed and the receipt cannot be deleted.
   stockPostedAt   DateTime?    @map("stock_posted_at") @db.Timestamptz(3)
   remnantRollNo   String?      @map("remnant_roll_no") @db.VarChar(40)
+
+  /// Rolls 2 onwards of the cloth these pieces were cut from.
+  extraRolls CutPiecesReceiptRoll[]
 
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById String?   @map("created_by_id") @db.Uuid
@@ -4679,6 +4740,45 @@ model CutPiecesReceipt {
   @@index([checkStatus])
   @@index([deletedAt])
   @@map("cut_pieces_receipts")
+}
+
+/// ---------------------------------------------------------------------------
+///  ONE LAY, SEVERAL ROLLS
+/// ---------------------------------------------------------------------------
+///
+///  The pieces on a receipt are cut from a lay spread off several rolls, and
+///  the cloth is accounted for roll by roll: each roll balances on its own and
+///  comes off the cutting floor against its own fabric issue. The receipt's
+///  own fabric columns stay roll 1, so every report that reads them is
+///  unchanged; each further roll is a row here, with the same six quantities.
+///
+///  Written once, with the receipt's fabric, and fixed from then on.
+model CutPiecesReceiptRoll {
+  id String @id @default(uuid()) @db.Uuid
+
+  receiptId String           @map("receipt_id") @db.Uuid
+  receipt   CutPiecesReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  /// 2 onwards - roll 1 is the receipt itself.
+  lineNo    Int              @map("line_no")
+
+  fabricIssueId   String      @map("fabric_issue_id") @db.Uuid
+  fabricIssue     FabricIssue @relation(fields: [fabricIssueId], references: [id], onDelete: Restrict)
+  fabricUom       String      @default("Mtrs") @map("fabric_uom") @db.VarChar(20)
+  issuedQty       Decimal     @map("issued_qty") @db.Decimal(18, 4)
+  consumedQty     Decimal     @default(0) @map("consumed_qty") @db.Decimal(18, 4)
+  remainderQty    Decimal     @default(0) @map("remainder_qty") @db.Decimal(18, 4)
+  remnantQty      Decimal     @default(0) @map("remnant_qty") @db.Decimal(18, 4)
+  wastageQty      Decimal     @default(0) @map("wastage_qty") @db.Decimal(18, 4)
+  fabricDamageQty Decimal     @default(0) @map("fabric_damage_qty") @db.Decimal(18, 4)
+  remnantRollNo   String?     @map("remnant_roll_no") @db.VarChar(40)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([receiptId, lineNo])
+  @@unique([receiptId, fabricIssueId])
+  @@index([fabricIssueId])
+  @@map("cut_pieces_receipt_rolls")
 }
 
 /// One defect found in the sample check of a cut-pieces lot: which panel,
@@ -4848,9 +4948,12 @@ model CuttingIssue {
   planning       Planning?     @relation(fields: [planningId], references: [id], onDelete: SetNull)
   planApprovalId String?       @map("plan_approval_id") @db.Uuid
   planApproval   PlanApproval? @relation(fields: [planApprovalId], references: [id], onDelete: SetNull)
-  /// The fabric issue whose roll was cut for this challan.
+  /// The fabric issue whose roll was cut for this challan. When the pieces
+  /// were cut from several, this is the first; the rest are
+  /// `extraFabricIssues`.
   fabricIssueId  String?       @map("fabric_issue_id") @db.Uuid
   fabricIssue    FabricIssue?  @relation(fields: [fabricIssueId], references: [id], onDelete: SetNull)
+  extraFabricIssues CuttingIssueFabricIssue[]
 
   /// The authorisation, where this challan cuts more than the plan permits.
   /// Null is the normal case: the challan is within the permitted quantity.
@@ -4903,6 +5006,34 @@ model CuttingIssue {
   @@index([inventoryItemId])
   @@index([deletedAt])
   @@map("cutting_issues")
+}
+
+/// ---------------------------------------------------------------------------
+///  PIECES CUT FROM SEVERAL FABRIC ISSUES
+/// ---------------------------------------------------------------------------
+///
+///  A lot going to stitching is often cut from more than one roll, and so from
+///  more than one fabric issue. The challan's own `fabricIssueId` stays the
+///  first, so every report and print that reads it is unchanged; each further
+///  issue the pieces were cut from is a row here, and is held to the same two
+///  checks (fabric process complete, stock issued) as the first.
+model CuttingIssueFabricIssue {
+  id String @id @default(uuid()) @db.Uuid
+
+  cuttingIssueId String       @map("cutting_issue_id") @db.Uuid
+  cuttingIssue   CuttingIssue @relation(fields: [cuttingIssueId], references: [id], onDelete: Cascade)
+  /// 2 onwards - the first is the challan's own fabricIssueId.
+  lineNo         Int          @map("line_no")
+
+  fabricIssueId String      @map("fabric_issue_id") @db.Uuid
+  fabricIssue   FabricIssue @relation(fields: [fabricIssueId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([cuttingIssueId, lineNo])
+  @@unique([cuttingIssueId, fabricIssueId])
+  @@index([fabricIssueId])
+  @@map("cutting_issue_fabric_issues")
 }
 
 // ===========================================================================

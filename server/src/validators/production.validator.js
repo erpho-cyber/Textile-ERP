@@ -713,6 +713,9 @@ const cuttingIssueBody = z.object({
   planningId: uuid.nullish(),
   planApprovalId: uuid.nullish(),
   fabricIssueId: uuid.nullish(),
+  /// Every fabric issue the pieces were cut from, when there are several.
+  /// Takes the place of `fabricIssueId`; the first becomes it.
+  fabricIssueIds: z.array(uuid).max(50).optional(),
   /// An approved excess authorisation, where the challan cuts more than the
   /// plan permits. Checks 8 and 9.
   excessApprovalId: uuid.nullish(),
@@ -746,6 +749,7 @@ export const previewCuttingIssueSchema = z.object({
   planningId: uuid.nullish(),
   planApprovalId: uuid.nullish(),
   fabricIssueId: uuid.nullish(),
+  fabricIssueIds: z.array(uuid).max(50).optional(),
   excessApprovalId: uuid.nullish(),
   containerNo: optionalText(40),
   firmName: optionalText(120),

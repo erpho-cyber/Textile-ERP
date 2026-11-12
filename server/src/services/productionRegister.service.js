@@ -5,7 +5,7 @@
  *  WHERE THEY SIT
  *
  *      Stitching -> Inline QC -> Ironing -> External QC -> Alteration Unit
- *                -> INTERNAL QUALITY CHECK / FINAL CHECKER / FINISHED CHECKER
+ *                -> INTERNAL QUALITY CHECK / FINISHED CHECKER
  *                -> SPOT RECTIFICATION-SCRAP
  *                -> RECONCILIATION REPORT
  *
@@ -44,7 +44,6 @@ import { ApiError } from '../utils/ApiError.js';
 import { OPTIONS_LIMIT, searchFilter } from '../utils/http.js';
 import {
   FINISHED_CHECKER_DEFECTS,
-  checkDefectsWithinChecked,
   checkFinishedChecker,
   checkInternalQualityCheck,
   checkSpotRectification,
@@ -290,38 +289,6 @@ export const REGISTERS = {
         ...r,
         defectSummary: r.defects?.map((d) => `${d.defectType} ${d.qty}`).join(', ') || null,
       }));
-    },
-  },
-
-  // -------------------------------------------------------------------------
-  finalChecker: {
-    path: 'final-checker-reports',
-    module: 'FINAL_CHECKER_REPORT',
-    model: 'finalCheckerReport',
-    label: 'Final checker report',
-    title: 'Final checker reports',
-    dateField: 'recordDate',
-    sortable: ['recordDate', 'totalPcsChecked', 'totalDefect', 'createdAt'],
-    search: ['defectType', 'remarks', 'order.orderNo', 'style.styleNo', 'checker.empId', 'checker.empName'],
-    filters: ['orderId', 'styleId', 'checkerId'],
-    include: { ...BASE_INCLUDE, checker: { select: EMP_SELECT } },
-    async build(tx, v, existing) {
-      // The sheet has no order column. When one is given it fills the style.
-      const order = v.orderId ? await resolveOrder(tx, v.orderId) : null;
-      const styleId = await resolveStyle(tx, order, v.styleId);
-      const checker = await resolveEmployee(tx, v.checkerId, 'checkerId', { required: true, label: 'the checker' });
-      await assertInList(tx, 'DefectType', v.defectType, 'defectType', { kept: existing?.defectType ?? null });
-      raise(checkDefectsWithinChecked(v.totalPcsChecked, v.totalDefect, 'totalDefect'));
-      return {
-        recordDate: dateOr(v.recordDate, new Date()),
-        orderId: order?.id ?? null,
-        styleId,
-        checkerId: checker.id,
-        totalPcsChecked: int(v.totalPcsChecked),
-        totalDefect: int(v.totalDefect),
-        defectType: v.defectType ?? null,
-        remarks: v.remarks ?? null,
-      };
     },
   },
 

@@ -53,6 +53,14 @@ const SEARCH = [
   'style.styleNo',
 ];
 
+const ISSUE_SELECT = {
+  id: true,
+  issueNo: true,
+  fabricQtyIssued: true,
+  uom: true,
+  roll: { select: { id: true, rollNo: true, fabricName: true } },
+};
+
 const INCLUDE = {
   order: { select: { id: true, orderNo: true, buyer: { select: { id: true, buyerName: true } } } },
   style: {
@@ -65,15 +73,8 @@ const INCLUDE = {
   cuttingChallan: { select: { id: true, challanNo: true, challanDate: true } },
   cuttingMaster: { select: { id: true, empId: true, empName: true } },
   defects: { orderBy: { lineNo: 'asc' } },
-  fabricIssue: {
-    select: {
-      id: true,
-      issueNo: true,
-      fabricQtyIssued: true,
-      uom: true,
-      roll: { select: { id: true, rollNo: true, fabricName: true } },
-    },
-  },
+  fabricIssue: { select: ISSUE_SELECT },
+  extraRolls: { orderBy: { lineNo: 'asc' }, include: { fabricIssue: { select: ISSUE_SELECT } } },
 };
 
 /** The six fabric quantities, in the order the equation reads. */
@@ -87,6 +88,35 @@ const FABRIC_QTYS = [
 ];
 
 const D = (v) => new Prisma.Decimal(v ?? 0);
+
+/**
+ * Every roll the receipt's cloth came off, in one shape: roll 1 from the
+ * receipt's own columns, then the further rolls. None on a receipt that
+ * carries no fabric.
+ */
+function rollsOf(row) {
+  if (!D(row.issuedQty).greaterThan(0)) return [];
+  const shape = (r, lineNo) => ({
+    lineNo,
+    fabricIssueId: r.fabricIssueId,
+    fabricIssue: r.fabricIssue ?? null,
+    fabricUom: r.fabricUom,
+    ...Object.fromEntries(FABRIC_QTYS.map((k) => [k, r[k]])),
+    remnantRollNo: r.remnantRollNo,
+  });
+  return [shape(row, 1), ...(row.extraRolls ?? []).map((r) => shape(r, r.lineNo))];
+}
+
+/** The fabric across all the rolls - what the lay as a whole took. */
+function fabricTotals(rolls) {
+  return Object.fromEntries(
+    FABRIC_QTYS.map((k) => [k, rolls.reduce((a, r) => a.plus(D(r[k])), D(0)).toString()]),
+  );
+}
+
+/** A roll as compared on an edit: its issue and its six figures. */
+const rollKey = (r) =>
+  [r.fabricIssueId ?? '', ...FABRIC_QTYS.map((k) => D(r[k]).toFixed(4))].join('|');
 
 // ===========================================================================
 //  QUERIES
@@ -129,17 +159,22 @@ export async function getById(id) {
   });
   if (!row) throw ApiError.notFound('Cut pieces receipt');
 
-  return { ...row, summary: await summary({ orderId: row.orderId, styleId: row.styleId }) };
+  const rolls = rollsOf(row);
+  return {
+    ...row,
+    rolls,
+    fabricTotals: fabricTotals(rolls),
+    summary: await summary({ orderId: row.orderId, styleId: row.styleId }),
+  };
 }
 
 /**
  * Pieces in hand for an order (and style): good pieces counted in from the
  * cutting floor, less the pieces Cutting Issues have sent out to stitching.
  *
- * READY is the number that matters before stitching: pieces from lots whose
- * sample check PASSED, less the defective pieces pulled out of them, less what
- * has been issued. Pieces still waiting for a check, or from a lot that failed
- * one, are in hand but not ready.
+ * READY is the number that matters before stitching: every good piece counted
+ * in, less any defective pieces pulled out by an earlier sample check, less
+ * what has been issued. No sample check is needed first.
  *
  * `defects` answers "which pieces will give trouble": every defect found in
  * the order's sample checks, by panel and type, worst first.
@@ -197,7 +232,7 @@ export async function piecesPosition(client, { orderId, styleId, excludeIssueId 
 
   const pcsReceived = sum('pcsReceived');
   const pcsIssued = D(issued._sum.cuttingPcsIssued);
-  const pcsPassed = sum('pcsReceived', 'PASSED').minus(sum('defectivePcs', 'PASSED'));
+  const pcsReady = pcsReceived.minus(sum('defectivePcs'));
 
   return {
     receipts: count(),
@@ -209,16 +244,10 @@ export async function piecesPosition(client, { orderId, styleId, excludeIssueId 
     pcsIssuedToStitching: pcsIssued.toString(),
     pcsInHand: pcsReceived.minus(pcsIssued).toString(),
 
-    /** Lots not yet checked, and the pieces in them. */
-    lotsPendingCheck: count('PENDING'),
-    pcsPendingCheck: sum('pcsReceived', 'PENDING').toString(),
-    /** Lots that failed their sample: to be sorted and checked again. */
-    lotsFailedCheck: count('FAILED'),
-    pcsFailedCheck: sum('pcsReceived', 'FAILED').toString(),
     /** Defective pieces found in samples and pulled out of their lots. */
     pcsDefective: sum('defectivePcs').toString(),
-    /** Checked, passed, not yet issued: what may go to stitching now. */
-    pcsReadyToIssue: pcsPassed.minus(pcsIssued).toString(),
+    /** Received, not defective, not yet issued: what may go to stitching now. */
+    pcsReadyToIssue: pcsReady.minus(pcsIssued).toString(),
 
     defects: defects.map((d) => ({
       panel: d.panel,
@@ -339,62 +368,104 @@ async function derivePanels(tx, styleId, pcsReceived, typedHandles) {
 }
 
 /**
- * C6 - THE FABRIC ON THIS RECEIPT, TAKEN OFF THE CUTTING FLOOR.
+ * C6 - THE FABRIC ON THIS RECEIPT, TAKEN OFF THE CUTTING FLOOR, ROLL BY ROLL.
+ *
+ * A lay is spread from several rolls. Each roll balances on its own and comes
+ * off the floor against its own fabric issue - one balancing total across
+ * the lay would let a short roll hide behind a long one.
  *
  * Runs inside the receipt's own transaction, so the receipt and its ledger
- * legs are saved together or not at all. Returns the columns to write - the
- * figures, and the stamp that proves the ledger moved - or nothing at all
- * when the receipt carries no fabric.
+ * legs are saved together or not at all. Returns roll 1's columns for the
+ * receipt - with the stamp that proves the ledger moved - and the further
+ * rolls to write; no fabric at all when the receipt carries none.
  */
-async function postFabric(tx, { receipt, input, refs, actor }) {
-  const figures = Object.fromEntries(FABRIC_QTYS.map((k) => [k, D(input[k])]));
-  if (!figures.issuedQty.greaterThan(0)) {
-    if (FABRIC_QTYS.some((k) => figures[k].greaterThan(0))) {
+async function postFabric(tx, { receipt, rolls = [], refs, actor }) {
+  // A row left wholly blank is not a roll.
+  const entered = rolls
+    .map((r) => ({ ...r, figures: Object.fromEntries(FABRIC_QTYS.map((k) => [k, D(r[k])])) }))
+    .filter((r) => r.fabricIssueId || FABRIC_QTYS.some((k) => r.figures[k].greaterThan(0)));
+
+  if (entered.length === 0) {
+    return { header: { fabricIssueId: null, ...NO_FABRIC }, extra: [] };
+  }
+
+  const seen = new Map();
+  entered.forEach((r, i) => {
+    const label = entered.length > 1 ? `Roll ${i + 1}` : `Receipt ${receipt.receiptNo}`;
+    if (!r.figures.issuedQty.greaterThan(0)) {
       throw ApiError.badRequest(
-        'Enter the fabric received on the floor - the other quantities are parts of it.',
-        { field: 'issuedQty' },
+        `${label}: enter the fabric received on the floor - the other quantities are parts of it.`,
+        { field: `rolls.${i}.issuedQty` },
       );
     }
-    return { fabricIssueId: input.fabricIssueId ?? null };
-  }
-
-  if (!input.fabricIssueId) {
-    throw ApiError.badRequest(
-      'Choose the fabric issue the cloth came from, so it can be taken off the right roll.',
-      { field: 'fabricIssueId' },
-    );
-  }
-
-  assertFabricBalances(reconcileFabric(figures), `Receipt ${receipt.receiptNo}`);
-
-  const fabricIssue = await resolveCuttingFabricIssue(tx, input.fabricIssueId, {
-    orderId: refs.orderId,
-    label: 'this receipt',
+    if (!r.fabricIssueId) {
+      throw ApiError.badRequest(
+        `${label}: choose the fabric issue the cloth came from, so it can be taken off the right roll.`,
+        { field: `rolls.${i}.fabricIssueId` },
+      );
+    }
+    if (seen.has(r.fabricIssueId)) {
+      throw ApiError.badRequest(
+        `Rolls ${seen.get(r.fabricIssueId) + 1} and ${i + 1} name the same fabric issue - put that ` +
+          'cloth on one line.',
+        { field: `rolls.${i}.fabricIssueId` },
+      );
+    }
+    seen.set(r.fabricIssueId, i);
+    assertFabricBalances(reconcileFabric(r.figures), label);
   });
-  const uom = input.fabricUom ?? fabricIssue.uom ?? 'Mtrs';
 
-  const ledger = await postCuttingFabric(tx, {
-    doc: {
-      documentType: 'CUT_PIECES_RECEIPT',
-      id: receipt.id,
-      no: receipt.receiptNo,
-      date: receipt.receiptDate,
+  const posted = [];
+  for (const [i, r] of entered.entries()) {
+    const fabricIssue = await resolveCuttingFabricIssue(tx, r.fabricIssueId, {
       orderId: refs.orderId,
-      uom,
-    },
-    fabricIssue,
-    figures,
-    actor,
-  });
+      label: 'this receipt',
+    });
+    const uom = r.fabricUom ?? fabricIssue.uom ?? 'Mtrs';
 
+    // One after another, in the same transaction: two issues of one roll see
+    // what the earlier roll already took off the floor.
+    const ledger = await postCuttingFabric(tx, {
+      doc: {
+        documentType: 'CUT_PIECES_RECEIPT',
+        id: receipt.id,
+        no: receipt.receiptNo,
+        date: receipt.receiptDate,
+        orderId: refs.orderId,
+        uom,
+      },
+      fabricIssue,
+      figures: r.figures,
+      actor,
+    });
+
+    posted.push({
+      lineNo: i + 1,
+      fabricIssueId: fabricIssue.id,
+      fabricUom: uom,
+      ...r.figures,
+      remnantRollNo: ledger.remnantRollNo,
+      moved: ledger.moved,
+    });
+  }
+
+  const [first, ...rest] = posted;
   return {
-    fabricIssueId: fabricIssue.id,
-    fabricUom: uom,
-    ...figures,
-    stockPostedAt: ledger.moved ? new Date() : null,
-    remnantRollNo: ledger.remnantRollNo,
+    header: {
+      fabricIssueId: first.fabricIssueId,
+      fabricUom: first.fabricUom,
+      ...Object.fromEntries(FABRIC_QTYS.map((k) => [k, first[k]])),
+      remnantRollNo: first.remnantRollNo,
+      stockPostedAt: posted.some((p) => p.moved) ? new Date() : null,
+    },
+    extra: rest.map(({ moved: _moved, ...r }) => ({ receiptId: receipt.id, ...r })),
   };
 }
+
+const NO_FABRIC = {
+  ...Object.fromEntries(FABRIC_QTYS.map((k) => [k, D(0)])),
+  remnantRollNo: null,
+};
 
 /**
  * NO MORE GOOD PIECES THAN THE ORDER CAN EVER SEND TO STITCHING.
@@ -493,8 +564,9 @@ export async function create(input, actor = {}) {
 
     // The fabric, in the same transaction: a receipt whose cloth does not
     // reconcile, or cannot come off the floor, is not saved at all.
-    const fabric = await postFabric(tx, { receipt: row, input, refs, actor });
-    await tx.cutPiecesReceipt.update({ where: { id: row.id }, data: fabric });
+    const fabric = await postFabric(tx, { receipt: row, rolls: input.rolls, refs, actor });
+    await tx.cutPiecesReceipt.update({ where: { id: row.id }, data: fabric.header });
+    if (fabric.extra.length > 0) await tx.cutPiecesReceiptRoll.createMany({ data: fabric.extra });
     return row.id;
   });
 
@@ -502,7 +574,10 @@ export async function create(input, actor = {}) {
 }
 
 export async function update(id, input, actor = {}) {
-  const existing = await prisma.cutPiecesReceipt.findFirst({ where: { id, deletedAt: null } });
+  const existing = await prisma.cutPiecesReceipt.findFirst({
+    where: { id, deletedAt: null },
+    include: { extraRolls: { orderBy: { lineNo: 'asc' } } },
+  });
   if (!existing) throw ApiError.notFound('Cut pieces receipt');
 
   const counts = {
@@ -524,8 +599,8 @@ export async function update(id, input, actor = {}) {
    * pieces can still be recounted - that moves no cloth.
    */
   const fabricTouched =
-    FABRIC_QTYS.some((k) => input[k] !== undefined && !D(input[k]).equals(D(existing[k]))) ||
-    (input.fabricIssueId !== undefined && input.fabricIssueId !== existing.fabricIssueId);
+    input.rolls !== undefined &&
+    input.rolls.map(rollKey).join('\n') !== rollsOf(existing).map(rollKey).join('\n');
   if (existing.stockPostedAt && fabricTouched) {
     throw ApiError.conflict(
       `${existing.receiptNo}'s fabric has already been taken off the cutting floor in the stock ` +
@@ -540,17 +615,12 @@ export async function update(id, input, actor = {}) {
 
     // Fabric added to a receipt that had none: account for it and post it now.
     const fabric = !existing.stockPostedAt && fabricTouched
-      ? await postFabric(tx, {
-          receipt: existing,
-          input: {
-            ...Object.fromEntries(FABRIC_QTYS.map((k) => [k, input[k] ?? existing[k]])),
-            fabricIssueId: input.fabricIssueId !== undefined ? input.fabricIssueId : existing.fabricIssueId,
-            fabricUom: input.fabricUom ?? existing.fabricUom,
-          },
-          refs,
-          actor,
-        })
-      : {};
+      ? await postFabric(tx, { receipt: existing, rolls: input.rolls, refs, actor })
+      : null;
+    if (fabric) {
+      await tx.cutPiecesReceiptRoll.deleteMany({ where: { receiptId: id } });
+      if (fabric.extra.length > 0) await tx.cutPiecesReceiptRoll.createMany({ data: fabric.extra });
+    }
     const panels = await derivePanels(tx, refs.styleId, counts.pcsReceived, counts.handlesReceived);
     await tx.cutPiecesReceipt.update({
       where: { id },
@@ -563,7 +633,7 @@ export async function update(id, input, actor = {}) {
         pcsReceived: D(counts.pcsReceived),
         pcsRejected: D(counts.pcsRejected),
         ...panels,
-        ...fabric,
+        ...fabric?.header,
         ...(recount ? CHECK_CLEARED : {}),
         updatedById: actor.userId ?? null,
       },

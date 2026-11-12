@@ -915,30 +915,19 @@ describe('E2E - cutting issue and remainder rollback', () => {
     );
   });
 
-  test('only sample-checked cut pieces may go to stitching', { skip: skipIfNoDb() }, async () => {
+  test('only received cut pieces may go to stitching', { skip: skipIfNoDb() }, async () => {
     const before = await cuttingIssue.preview({ orderId: made.order, cuttingPcsIssued: '80' });
-    const unchecked = before.verification.find((c) => c.code === 'PIECES_CHECKED');
-    assert.equal(unchecked.passed, false, 'no lot has been received and checked yet');
+    const none = before.verification.find((c) => c.code === 'PIECES_CHECKED');
+    assert.equal(none.passed, false, 'no lot has been received yet');
 
-    const receipt = await cutPieces.create(
+    await cutPieces.create(
       { orderId: made.order, cuttingMasterName: 'E2E Cutter', pcsReceived: '100' },
       maker,
     );
-    assert.equal(receipt.checkStatus, 'PENDING');
 
-    // 4 defective in a sample of 10 is 40% - the lot fails and nothing is ready.
-    const failed = await cutPieces.recordCheck(
-      receipt.id,
-      { sampleQty: '10', defects: [{ panel: 'Front', defectType: 'Hole', qty: '4' }] },
-      checker,
-    );
-    assert.equal(failed.checkStatus, 'FAILED');
-    assert.equal(Number(failed.summary.pcsReadyToIssue), 0);
-
-    // Sorted and re-checked: none in 10 - passes, all 100 ready.
-    const passed = await cutPieces.recordCheck(receipt.id, { sampleQty: '10', defects: [] }, checker);
-    assert.equal(passed.checkStatus, 'PASSED');
-    assert.equal(Number(passed.summary.pcsReadyToIssue), 100);
+    // No sample check: every piece received is ready.
+    const summary = await cutPieces.summary({ orderId: made.order });
+    assert.equal(Number(summary.pcsReadyToIssue), 100);
   });
 
   test('a receipt cannot count in more pieces than the order can ever send to stitching', { skip: skipIfNoDb() }, async () => {

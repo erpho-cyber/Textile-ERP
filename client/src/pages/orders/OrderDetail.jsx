@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { orders as ordersApi } from '../../services/erp.js';
 import {
@@ -222,16 +222,14 @@ export default function OrderDetail() {
             <Detail label="Buyer PO No" value={order.buyerPoNo} mono />
             <Detail label="Buyer PO Date" value={fmtDate(order.buyerPoDate)} />
             <Detail label="Ex-Factory Date" value={fmtDate(order.exFactoryDate)} />
-            <Detail label="Price Terms" value={order.priceTerms} />
-            <Detail label="Payment Terms" value={order.paymentTerms} />
             <Detail
-              label="Order Value"
+              label={`Order Value${order.currency ? ` (${order.currency})` : ''}`}
               value={
-                fmtMoney(order.orderValue, order.currency) ??
+                fmtMoney(order.orderValue) ??
                 (order.pricePending ? 'Not every line is priced yet' : null)
               }
             />
-            <Detail label="Order Value (INR)" value={fmtMoney(order.orderValueInr, 'INR')} />
+            <Detail label="Order Value (INR)" value={fmtMoney(order.orderValueInr)} />
           </div>
         </div>
         <TableWrap>
@@ -244,8 +242,6 @@ export default function OrderDetail() {
                 <th className="num">Order qty</th>
                 <th className="num">Unit price</th>
                 <th className="num">Line value</th>
-                <th className="num">Costed FOB</th>
-                <th className="num">Margin</th>
               </tr>
             </thead>
             <tbody>
@@ -257,7 +253,6 @@ export default function OrderDetail() {
                   <td className="num">{fmtQty(l.orderQty)}</td>
                   <td className="num">{l.unitPrice != null ? Number(l.unitPrice).toFixed(4) : <span className="faint">unpriced</span>}</td>
                   <td className="num">{fmtMoney(l.lineValue) ?? '-'}</td>
-                  <LineCosting costing={(order.costing ?? []).find((c) => c.lineId === l.id)} />
                 </tr>
               ))}
             </tbody>
@@ -470,36 +465,6 @@ export default function OrderDetail() {
   );
 }
 
-/**
- * A line's margin at its agreed price, against the style's APPROVED cost
- * sheet. Red when the order is priced below cost - said when the price is
- * agreed, not discovered at the year end.
- */
-function LineCosting({ costing }) {
-  if (!costing?.costSheet) {
-    return (
-      <>
-        <td className="num faint">no approved sheet</td>
-        <td />
-      </>
-    );
-  }
-  const m = costing.margin;
-  const pct = m ? Number(m.marginPct) * 100 : null;
-  return (
-    <>
-      <td className="num">
-        <Link to={`/cost-sheets/${costing.costSheet.id}`}>
-          {Number(costing.costSheet.fobPrice ?? 0).toFixed(4)} {costing.costSheet.currency}
-        </Link>
-      </td>
-      <td className="num" style={pct !== null && pct < 0 ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>
-        {pct === null ? '-' : `${pct.toFixed(1)}%`}
-      </td>
-    </>
-  );
-}
-
 function Detail({ label, value, mono, className = '' }) {
   return (
     <div className={`field ${className}`}>
@@ -583,12 +548,6 @@ function PricingDialog({ order, onCancel, onDone }) {
           </Field>
           <Field label="Ex-Factory Date" hint="On or before the buyer delivery date.">
             <TextInput type="date" value={terms.exFactoryDate} onChange={set('exFactoryDate')} />
-          </Field>
-          <Field label="Price Terms">
-            <TextInput value={terms.priceTerms} onChange={set('priceTerms')} />
-          </Field>
-          <Field label="Payment Terms">
-            <TextInput value={terms.paymentTerms} onChange={set('paymentTerms')} />
           </Field>
         </div>
         <TableWrap>

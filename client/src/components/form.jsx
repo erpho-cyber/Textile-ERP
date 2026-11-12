@@ -150,7 +150,7 @@ export function useSubmit(form, action, { onDone } = {}) {
   // in useCallback hides its dependencies from the linter and buys nothing, as
   // RHF already guards against re-entrant submits and `busy` disables the
   // button. The real double-submission guard is `busy`, below and on the button.
-  const run = async (values) => {
+  const run = async (values, event) => {
     if (busy) return; // belt as well as braces
     setBusy(true);
     setBanner('');
@@ -166,6 +166,10 @@ export function useSubmit(form, action, { onDone } = {}) {
       // The refusal names a field: take the user to it rather than leaving
       // them to find the red box in a form they cannot see the top of.
       focusFirstError(form, fields);
+      // It names none: the only place to send them is up, to the reason itself.
+      if (!fields?.length) {
+        event?.target?.closest?.('.modal > .modal-body')?.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       setBusy(false);
     }
   };
@@ -423,6 +427,7 @@ export function FormShell({
   disabled,
   children,
   footerNote,
+  extraActions,
 }) {
   return (
     <form onSubmit={onSubmit} noValidate>
@@ -437,6 +442,7 @@ export function FormShell({
 
       <div className="modal-footer">
         {footerNote && <div className="faint form-footer-note">{footerNote}</div>}
+        {extraActions}
         {onCancel && (
           <button type="button" className="btn" onClick={onCancel} disabled={busy}>
             {cancelLabel}

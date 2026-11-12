@@ -522,13 +522,16 @@ export function PurchaseOrderSheet({ doc }) {
 
 function GatePassBody({ doc }) {
   const { line, authorisation, reference } = doc;
+  // Every line of the delivery; an unallocated pass prints its one blank line.
+  const lines = doc.lines?.length ? doc.lines : [line];
+  const several = lines.length > 1;
 
   return (
     <>
       <PrintGrid>
         <PrintField label="Type" value={fmtEnum(doc.type)} />
         <PrintField label="Status" value={fmtEnum(doc.status)} />
-        <PrintField label="Reference document" value={reference.linkedDocNo} />
+        <PrintField label="Reference document" value={several ? lines.map((l) => l.linkedDocNo).join(', ') : reference.linkedDocNo} />
         <PrintField label="Reference type" value={fmtEnum(reference.kind)} />
       </PrintGrid>
 
@@ -537,6 +540,7 @@ function GatePassBody({ doc }) {
       <table className="print-table">
         <thead>
           <tr>
+            {several && <th>Reference</th>}
             <th>Item</th>
             <th>Purpose</th>
             <th>UOM</th>
@@ -546,16 +550,19 @@ function GatePassBody({ doc }) {
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td>{line.item}</td>
-            <td>{fmtEnum(line.purpose)}</td>
-            <td>{line.uom}</td>
-            <td className="num">{fmtNum(line.qty, { decimals: 4 })}</td>
-            <td className="num">
-              {line.receivedQty === null ? '—' : fmtNum(line.receivedQty, { decimals: 4 })}
-            </td>
-            <td className="num">{line.variationPctDisplay}%</td>
-          </tr>
+          {lines.map((l, i) => (
+            <tr key={l.lineNo ?? i}>
+              {several && <td>{l.linkedDocNo}</td>}
+              <td>{l.item}</td>
+              <td>{fmtEnum(line.purpose)}</td>
+              <td>{l.uom}</td>
+              <td className="num">{fmtNum(l.qty, { decimals: 4 })}</td>
+              <td className="num">
+                {l.receivedQty === null ? '—' : fmtNum(l.receivedQty, { decimals: 4 })}
+              </td>
+              <td className="num">{l.variationPctDisplay}%</td>
+            </tr>
+          ))}
         </tbody>
       </table>
 

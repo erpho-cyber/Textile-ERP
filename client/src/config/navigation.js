@@ -233,7 +233,6 @@ export const NAV_GROUPS = [
     stage: 2,
     items: [
       { to: '/orders', label: 'Buyer Orders', permission: 'BUYER_ORDER.VIEW', hint: "Enter the buyer's order" },
-      { to: '/cost-sheets', label: 'Cost Sheets', permission: 'COST_SHEET.VIEW', hint: 'Cost of making a style' },
       /*
        * ONE ENTRY, TWO REGISTERS.
        *

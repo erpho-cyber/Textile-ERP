@@ -11,6 +11,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:reset": "prisma migrate reset --force",
     "db:seed": "node prisma/seed/index.js",
+    "db:fresh": "node prisma/seed/fresh.js",
     "db:studio": "prisma studio",
     "db:validate": "prisma validate",
     "db:format": "prisma format",
@@ -18,11 +19,13 @@
     "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
     "test:rules": "node --test test/rules.test.js test/phase6-18.rules.test.js test/reports.rules.test.js test/phase38-40.rules.test.js test/tax.rules.test.js test/rbac.rules.test.js test/dashboard.rules.test.js test/pagination.rules.test.js test/urlParams.rules.test.js test/c1.poMode.rules.test.js test/upload.rules.test.js test/improvements.rules.test.js test/costing-and-cutting.rules.test.js test/accessoryVariety.rules.test.js test/planning.fabricStock.rules.test.js test/excessRules.rules.test.js test/stitching.rules.test.js test/ironing.rules.test.js test/finishing.rules.test.js test/inlineQc.rules.test.js test/dailySummary.rules.test.js test/screensByRole.rules.test.js test/finalQc.rules.test.js test/shipping.rules.test.js test/assistant.rules.test.js",
     "seed:e2e": "node scripts/seed-e2e.js",
+    "demo:prepare": "node scripts/demo-client.js prepare",
+    "demo:after-plan": "node scripts/demo-client.js after-plan",
     "db:setup": "prisma migrate deploy && node prisma/seed/index.js",
     "verify:seed": "node prisma/seed/verify.js",
     "verify:scope": "node prisma/verify-scope.js",
     "verify": "prisma validate && node prisma/verify-scope.js && node prisma/seed/verify.js",
-    "dev": "node --watch src/index.js",
+    "dev": "nodemon --watch src --watch .env --ext js,json src/index.js",
     "start": "node src/index.js"
   },
   "prisma": {
@@ -43,6 +46,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "nodemon": "^3.1.14",
     "prisma": "^6.3.0"
   }
 }

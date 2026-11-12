@@ -145,6 +145,14 @@ export const getDocument = asyncHandler(async (req, res) =>
   ok(res, await service.getDocument(req.params.id)),
 );
 
+export const closeShort = asyncHandler(async (req, res) =>
+  ok(res, await service.closeShort(req.params.id, req.body, actor(req))),
+);
+
+export const setDocumentAddress = asyncHandler(async (req, res) =>
+  ok(res, await service.setDocumentAddress(req.params.id, req.body, actor(req))),
+);
+
 export const approveDocument = asyncHandler(async (req, res) =>
   ok(res, await service.approveDocument(req.params.id, req.body, approver(req))),
 );

@@ -14,16 +14,16 @@ Monitoring ([PRODUCTION-PHASE-2-NOTES.md](PRODUCTION-PHASE-2-NOTES.md)),
 Ironing ([IRONING-NOTES.md](IRONING-NOTES.md)), External QC with the
 Alteration Unit ([PHASE-4-EXTERNAL-QC-NOTES.md](PHASE-4-EXTERNAL-QC-NOTES.md)),
 and Phase 5: the final QC sheets, Spot Rectification & Scrap, and the
-Reconciliation Report. They are summarised at the foot of §2. Nothing after
-them exists: no packing, no needle checking, no dispatch.
-`npm run verify:scope` fails the build if any of it appears.
+Reconciliation Report. They are summarised at the foot of §2. Needle Checking,
+Packing and Dispatch follow External QC
+([PHASE-6-PACKING-DISPATCH-NOTES.md](PHASE-6-PACKING-DISPATCH-NOTES.md)).
 
 - [1. Entry](#1-entry)
 - [2. The pipeline](#2-the-pipeline)
 - [3. Where the flow branches](#3-where-the-flow-branches)
 - [4. The approval state machine](#4-the-approval-state-machine)
 - [5. How stock moves](#5-how-stock-moves)
-- [6. The ten gates on a Cutting Issue](#6-the-ten-gates-on-a-cutting-issue)
+- [6. The eleven gates on a Cutting Issue](#6-the-eleven-gates-on-a-cutting-issue)
 - [7. Screen, route, permission](#7-screen-route-permission)
 - [8. The flows that cross every module](#8-the-flows-that-cross-every-module)
 
@@ -99,6 +99,9 @@ disabled account takes effect on the next call, not at token expiry.
    │  variation      │       │  tolerance — three 1% deliveries       │
    │  clearing IS    │       │  against a 2% limit are caught         │
    │  its approval   │       │  born POSTED: no draft GRN exists      │
+   │                 │       │  one bill = one GRN, any number of     │
+   │                 │       │  items (PO lines) of one vendor        │
+   │                 │       │  allocating against a PO posts it      │
    └─────────────────┘       └───────────────┬────────────────────────┘
                                              │  one transaction
                                              ▼
@@ -118,8 +121,8 @@ disabled account takes effect on the next call, not at token expiry.
                       └────────┬────────────────────┬────────────┘
                                │                    │
               to a JOB WORKER  │                    │  to the CUTTING FLOOR
-       (authorised by the C3   │                    │  (must quote a cutting
-        job work order)        │                    │   challan line — C5)
+       (authorised by the C3   │                    │  (purpose Cutting: OUT of
+        job work order)        │                    │   MAIN STORE, IN at the floor)
                                ▼                    │
    ┌────────────────────────────────────────────┐   │
    │  JOB WORK ORDER          (dye_issues)      │   │
@@ -162,24 +165,27 @@ disabled account takes effect on the next call, not at token expiry.
    │  approving v2 demotes v1 in the SAME       │   │
    │  transaction; approved versions are        │   │
    │  immutable and demoted ones stay readable  │   │
+   │  read by the Cutting Issue, gates 3 to 5   │   │
    └───────────────────┬────────────────────────┘   │
                        ▼                            │
    ┌────────────────────────────────────────────┐   │
-   │  CUTTING CHALLAN     the requirement  (C5) │───┘
-   │  raised against an APPROVED plan version   │  authorises the issue;
-   │  (checked, not merely foreign-keyed)       │  moves no stock itself
-   │  issuedQty RE-DERIVED from the issues that │
-   │  quote each line — never incremented       │
-   │  partial fulfilment yes, over-fulfilment   │
-   │  never; closing short is recorded as a     │
-   │  decision, with who, when and why          │
+   │  CUT PIECES RECEIPT     pieces counted in  │◄──┘
+   │  good pieces, rejected pieces and handles  │
+   │  from a named cutting master               │
+   │  each roll entered names its posted fabric │
+   │  issue and has to balance (C6):            │
+   │    issued = consumed + remainder +         │
+   │      remnants + wastage + fabric damage    │
+   │  posting appends to the ledger:            │
+   │    OUT of CUTTING FLOOR  full issued qty   │
+   │    IN to MAIN STORE      the remainder     │
+   │    IN to REMNANT STORE   the end-bits      │
    └───────────────────┬────────────────────────┘
                        ▼
    ┌──────────────────────────────────────────────────────────────┐
-   │  CUTTING ISSUE          ten gates, every one of them run     │
-   │  posting appends to the ledger:                              │
-   │      OUT of CUTTING FLOOR   the full issued quantity         │
-   │      IN to MAIN STORE       the remainder, on the same roll  │
+   │  CUTTING ISSUE       eleven gates, every one of them run     │
+   │  sends received pieces to a stitching unit; moves no cloth   │
+   │  needs a posted fabric issue for the same order              │
    │  then the document is permanently locked                     │
    └──────────────────────────────┬───────────────────────────────┘
                                   ▼
@@ -243,12 +249,13 @@ Every branch below is a real conditional in a service, not a convention.
 | Plan allots more than the order permits | `planning.service.js` | Refused on write **and** again at approval | Plan proceeds to approval |
 | PO quantity exceeds the style requirement or category order tolerance | `purchaseOrder.service.js` | Refused, or held for authorised excess | PO proceeds to approval |
 | Cumulative receipts exceed the frozen receipt tolerance | `grn.service.js` | Refused; the breach must be acknowledged explicitly | GRN posts, stock exists |
-| Fabric issue goes to a job worker or to cutting | `fabricIssue.service.js` | Job worker: transfer to the vendor location, needs an approved job work order | Cutting: must quote a cutting challan line |
+| Fabric issue goes to a job worker or to cutting | `fabricIssue.service.js` | Job worker: transfer to the vendor location, needs an approved job work order | Cutting: OUT of the store and IN at the cutting floor; no challan line is needed |
+| Cut Pieces Receipt carries fabric | `cutPiecesReceipt.service.js` | Each roll entered must name a posted fabric issue for the same order and balance; the fabric comes off the cutting floor | Saved with pieces only; nothing leaves the cutting floor |
 | Job work return is outside the process/vendor shrinkage rule | `jobWork.service.js` | `requiresScrutiny` — a Fabric Scrutiny Report is demanded (C4) | `FABRIC_PROCESS_COMPLETE` passes as *no scrutiny was required* |
 | Scrutiny decision | The Director, on `finalise()` | ACCEPT → onward · REWORK → back to job work · REJECT → stops | — |
 | Plan approval rejected | `planApproval.service.js` | RECTIFICATION raises a numbered successor version | The approved version becomes current, and locks |
-| Cutting challan line still short | `recomputeFulfilment()` | Stays open for the next issue | COMPLETED, or explicitly closed short |
-| Any of the ten cutting gates fails | `cuttingIssue.service.js` | Posting refused; **every** failure is reported at once | Posted, stock moves, permanent lock |
+| Cutting challan line still short *(only where an old link or API caller quotes one)* | `recomputeFulfilment()` | Stays open for the next issue | COMPLETED, or explicitly closed short |
+| Any of the eleven cutting gates fails | `cuttingIssue.service.js` | Posting refused; **every** failure is reported at once | Posted, pieces go to stitching, permanent lock |
 
 ---
 
@@ -330,9 +337,13 @@ transaction as the movement that changed it.
                         ─────►  IN   what actually came back MAIN STORE
                                      the gap between the two IS the shrinkage
 
-  Cutting Issue posted  ─────►  OUT  the full issued qty     CUTTING FLOOR
-                        ─────►  IN   the remainder,          MAIN STORE
+  Cut Pieces Receipt    ─────►  OUT  the full issued qty     CUTTING FLOOR
+    (per roll entered)  ─────►  IN   the remainder,          MAIN STORE
                                      on the SAME roll
+                        ─────►  IN   the end-bits,           REMNANT STORE
+                                     as a short roll of their own
+
+  Cutting Issue posted           no movement: pieces go to stitching
 ```
 
 Two rules hold this together:
@@ -341,21 +352,31 @@ Two rules hold this together:
   larger than the balance available *at that location*. That is why fabric at a
   dye house counts towards total on-hand and is still not issuable from the
   store.
-- **Wastage is typed, never inferred.** A cutting issue must satisfy
-  `issued = consumed + remainder + wastage`. Deriving wastage as the leftover
-  would make the identity true by construction and check nothing.
+- **Wastage is typed, never inferred.** Each roll on a Cut Pieces Receipt must
+  satisfy `issued = consumed + remainder + remnants + wastage + fabric damage`.
+  Deriving wastage as the leftover would make the identity true by construction
+  and check nothing.
 
 `POST /api/inventory/stock/reconcile` rebuilds every balance from the
 movements; `?dryRun=true` reports the differences without writing.
 
+> **Known gap: fabric on a Cut Pieces Receipt is optional.** A receipt can be
+> saved with pieces and no fabric issue or roll. Nothing then comes off the
+> cutting floor, so that balance stays high. Gate 7 on the Cutting Issue still
+> asks for a posted fabric issue, but it does not look at what the receipt
+> recorded.
+>
+> A Cutting Issue drafted before fabric moved to the receipt, with fabric figures
+> already on it, still posts them through the same ledger legs.
+
 ---
 
-## 6. The ten gates on a Cutting Issue
+## 6. The eleven gates on a Cutting Issue
 
-`verify()` runs all ten, always, and returns each with a pass or a fail and a
+`verify()` runs all eleven, always, and returns each with a pass or a fail and a
 sentence saying why. It does not stop at the first failure: a supervisor on the
 cutting floor should be told everything that is wrong in one go, not sent round
-the loop ten times. `post()` re-runs the whole set **inside** the transaction,
+the loop eleven times. `post()` re-runs the whole set **inside** the transaction,
 so the preview and the posting cannot disagree.
 
 | # | Code | What it refuses |
@@ -366,17 +387,16 @@ so the preview and the posting cannot disagree.
 | 4 | `PLAN_APPROVAL_EXISTS` | A plan nobody ever submitted for approval |
 | 5 | `APPROVAL_IS_APPROVED` | An approval that is not approved, or not the current version |
 | 6 | `FABRIC_PROCESS_COMPLETE` | Cutting fabric still out at a dyer or printer; or a scrutiny that was required and is missing (`SCRUTINY_REQUIRED_MISSING`) |
-| 7 | `STOCK_AVAILABLE` | Cutting more than the posted fabric issue behind it covers |
+| 7 | `STOCK_AVAILABLE` | No fabric issue named, one not yet posted, or one issued for a different order |
 | 8 | `WITHIN_PERMITTED_QTY` | Cutting more than the approved plan permits |
 | 9 | `EXCESS_AUTHORISED` | Exceeding 8 without an authorisation from the excess engine |
-| 10 | `REMAINDER_RECONCILES` | `issued ≠ consumed + remainder + wastage` (C6) |
+| 10 | `REMAINDER_RECONCILES` | Fabric figures on the challan that do not balance (C6). A challan with none passes: its cloth is accounted for on the Cut Pieces Receipt |
+| 11 | `PIECES_CHECKED` | Sending more than the good pieces counted in on Cut Pieces Receipts, less defective pieces and what earlier challans sent |
 
-**Why this document is verified harder than any other:** there is nothing after
-it to correct it with. A purchase order can be amended because a GRN comes
-later. A plan can be rejected because a revision comes later. Cloth that has
-been cut cannot be un-cut by anything inside or outside this system — so a
-cutting issue is verified hard *before* it is posted, and is immutable the
-moment it is.
+**Why this document is verified this hard:** it releases cut pieces to a
+stitching unit, and it is immutable the moment it is posted. So it is verified
+hard *before* posting, against the order, the plan, the fabric issue and the
+pieces actually received.
 
 ---
 
@@ -397,7 +417,8 @@ moment it is.
 | Processing | Dyeing · Printing *(one register, two doors: `?process=`)* | `/job-works` | `DYE_ISSUE.VIEW`, `PRINTING.VIEW` |
 | Processing | Fabric Scrutiny | `/scrutinies` | `FABRIC_SCRUTINY.VIEW` |
 | Planning Approval | Plan Approval | `/plan-approvals` | `PLAN_APPROVAL.VIEW` |
-| Cutting | Cutting Challan | `/cutting-challans` | `CUTTING_CHALLAN.VIEW` — **see the note below** |
+| Cutting | Cut Pieces Receipt | `/cut-pieces-receipts` | `CUT_PIECES_RECEIPT.VIEW` |
+| Cutting | Cutting Challan *(API only: no longer raised, no screen)* | `/api/cutting-challans` | `CUTTING_CHALLAN.VIEW` — **see the note below** |
 | Cutting | Cutting Issue | `/cutting-issues` | `CUTTING_ISSUE.VIEW`; posting needs `CUTTING_ISSUE.APPROVE` |
 | Stitching | Stitching Record · Hourly Monitoring | `/stitching`, `/stitching/hourly` | `STITCHING_RECORD.VIEW`, `HOURLY_MONITORING.VIEW` |
 | Stitching | Inline QC · QC Action Needed | `/inline-qc`, `/inline-qc/actions` | `INLINE_QC.VIEW`; recording needs `INLINE_QC.CREATE`; being named in Inform To needs `INLINE_QC.RESOLVE`, and only the person named marks a defect Resolved |

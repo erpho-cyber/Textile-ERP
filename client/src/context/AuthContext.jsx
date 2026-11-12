@@ -53,21 +53,38 @@ export function AuthProvider({ children }) {
   }, [signOutLocally]);
 
   // Restore the session on first load.
+  //
+  // A server that is restarting - nodemon in development, a deploy in
+  // production - answers nothing, or its proxy answers 5xx, for a second or
+  // two. That is not the session ending, so it is asked again rather than
+  // throwing the user's tokens away. A 401 has already signed them out in the
+  // axios layer by the time it reaches here.
   useEffect(() => {
     let cancelled = false;
+    const RETRY_MS = [1000, 2000, 4000, 8000];
     async function restore() {
       if (!tokenStore.access) {
         if (!cancelled) setStatus('anonymous');
         return;
       }
-      try {
-        const me = await authApi.me();
-        if (!cancelled) {
-          setUser(me);
-          setStatus('authenticated');
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const me = await authApi.me();
+          if (!cancelled) {
+            setUser(me);
+            setStatus('authenticated');
+          }
+          return;
+        } catch (err) {
+          if (cancelled) return;
+          const serverAway = err?.status === 0 || err?.status >= 500;
+          if (!serverAway || attempt >= RETRY_MS.length) {
+            signOutLocally();
+            return;
+          }
+          await new Promise((resolve) => { setTimeout(resolve, RETRY_MS[attempt]); });
+          if (cancelled) return;
         }
-      } catch {
-        if (!cancelled) signOutLocally();
       }
     }
     restore();

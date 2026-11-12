@@ -9,6 +9,18 @@
 import { z } from 'zod';
 import { decimal, isoDate, listQuery, optionalText, uuid } from './common.validator.js';
 
+/** One roll of the lay the pieces were cut from, against its fabric issue. */
+const fabricRoll = z.object({
+  fabricIssueId: uuid.optional().nullable(),
+  fabricUom: optionalText(20),
+  issuedQty: decimal('Fabric received on the floor').optional(),
+  consumedQty: decimal('Fabric consumed').optional(),
+  remainderQty: decimal('Remainder returned').optional(),
+  remnantQty: decimal('Remnants kept').optional(),
+  wastageQty: decimal('Wastage').optional(),
+  fabricDamageQty: decimal('Fabric damaged').optional(),
+});
+
 export const createCutPiecesReceiptSchema = z.object({
   receiptDate: isoDate.optional(),
   orderId: uuid,
@@ -23,17 +35,11 @@ export const createCutPiecesReceiptSchema = z.object({
   handlesReceived: decimal('Handles received').optional(),
   remarks: optionalText(2000),
 
-  // C6 - the fabric the pieces were cut from. Optional as a set: a lot whose
-  // cloth was accounted for on another receipt of the same cut carries none.
-  // The service holds the six to the equation and posts them to the ledger.
-  fabricIssueId: uuid.optional().nullable(),
-  fabricUom: optionalText(20),
-  issuedQty: decimal('Fabric received on the floor').optional(),
-  consumedQty: decimal('Fabric consumed').optional(),
-  remainderQty: decimal('Remainder returned').optional(),
-  remnantQty: decimal('Remnants kept').optional(),
-  wastageQty: decimal('Wastage').optional(),
-  fabricDamageQty: decimal('Fabric damaged').optional(),
+  // C6 - the fabric the pieces were cut from, roll by roll. Optional: a lot
+  // whose cloth was accounted for on another receipt of the same cut carries
+  // none. The service holds each roll to the equation and posts it to the
+  // ledger against that roll.
+  rolls: z.array(fabricRoll).max(50).optional(),
 });
 
 export const updateCutPiecesReceiptSchema = createCutPiecesReceiptSchema.partial();

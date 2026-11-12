@@ -30,7 +30,6 @@ import {
   Alert,
   EmptyState,
   Field,
-  Modal,
   PageHeader,
   Pagination,
   RecordSelect,
@@ -41,7 +40,6 @@ import {
   ClearFilters,
 } from '../../components/ui.jsx';
 import { fmtDate, fmtMoney, fmtNum, fmtVendor } from '../../utils/format.js';
-import GrnForm from './GrnForm.jsx';
 import { loadFailed } from '../../services/loadFailures.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
@@ -99,8 +97,6 @@ export default function GrnList() {
   });
 
   const [vendorOptions, setVendorOptions] = useState([]);
-  const [creating, setCreating] = useState(false);
-  const [banner, setBanner] = useState(null);
   /** Which orders are opened to show their receipts. Ids, not indexes. */
   const [opened, setOpened] = useState(() => new Set());
 
@@ -137,24 +133,14 @@ export default function GrnList() {
           <>
             <ExportButton dataset="grns" params={list.query} rowCount={list.meta.total} />
             {canCreate && (
-              <>
-                <button type="button" className="btn" onClick={() => navigate('/grns/new-document')}>
-                  Receive several PO lines
-                </button>
-                <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-                  Post a receipt
-                </button>
-              </>
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/grns/new-document')}>
+                Post a receipt
+              </button>
             )}
           </>
         }
       />
 
-      {banner && (
-        <Alert kind={banner.kind} onDismiss={() => setBanner(null)}>
-          {banner.text}
-        </Alert>
-      )}
       {list.error && <Alert kind="error">{list.error.message}</Alert>}
 
       <div className="card">
@@ -389,22 +375,6 @@ export default function GrnList() {
           onPageSize={list.setPageSize}
         />
       </div>
-
-      {creating && (
-        <Modal title="Post a goods receipt" size="wide" onClose={() => setCreating(false)}>
-          <GrnForm
-            onCancel={() => setCreating(false)}
-            onSaved={(saved) => {
-              setCreating(false);
-              setBanner({
-                kind: 'success',
-                text: `${saved.grnNo} posted — ${fmtNum(saved.receivingQty)} ${saved.uom} into ${saved.location}.`,
-              });
-              navigate(`/grns/${saved.id}`);
-            }}
-          />
-        </Modal>
-      )}
     </>
   );
 }

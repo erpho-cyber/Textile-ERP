@@ -50,7 +50,7 @@ export const grnListQuery = listQuery.extend({
  * own length. The service refuses a list whose quantities do not add up to the
  * receiving quantity: stock that no roll accounts for is stock nobody can find.
  */
-const rollLine = z.object({
+export const rollLine = z.object({
   /// Left blank, the server issues FAB-nnn from the roll sequence.
   rollNo: optionalText(40),
   qty: decimal('Roll quantity', { min: 0, allowZero: false }),

@@ -115,6 +115,94 @@ const CATEGORIES = [
 ];
 const categoryLabel = (c) => CATEGORIES.find((x) => x.value === c)?.label ?? fmtEnum(c);
 
+/** One glyph per rail entry, in the sidebar's style: primitives, no path data to speak of. */
+const GLYPHS = {
+  ALL: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  FAVOURITES: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />,
+  PLANNING: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <line x1="9" y1="8" x2="15" y2="8" />
+      <line x1="9" y1="12" x2="15" y2="12" />
+      <line x1="9" y1="16" x2="13" y2="16" />
+    </>
+  ),
+  PROCUREMENT: (
+    <>
+      <circle cx="9" cy="20" r="1.5" />
+      <circle cx="18" cy="20" r="1.5" />
+      <polyline points="2 3 5 3 8 15 19 15 21 7 6 7" />
+    </>
+  ),
+  INVENTORY: (
+    <>
+      <path d="M3 8l9-4 9 4v9l-9 4-9-4z" />
+      <polyline points="3 8 12 12 21 8" />
+      <line x1="12" y1="12" x2="12" y2="21" />
+    </>
+  ),
+  STAFF_EFFICIENCY: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <polyline points="8 12.5 11 15.5 16 9" />
+    </>
+  ),
+  PRODUCTION: (
+    <>
+      <line x1="4" y1="20" x2="15.5" y2="8.5" />
+      <circle cx="17.8" cy="6.2" r="2.4" />
+      <line x1="13" y1="20" x2="21" y2="20" strokeDasharray="2 2" />
+    </>
+  ),
+  VENDOR: (
+    <>
+      <line x1="4" y1="20" x2="20" y2="20" />
+      <rect x="5.5" y="11" width="3" height="6" rx="0.6" />
+      <rect x="10.5" y="6" width="3" height="11" rx="0.6" />
+      <rect x="15.5" y="9" width="3" height="8" rx="0.6" />
+    </>
+  ),
+};
+
+function Glyph({ name, size = 16, className }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {GLYPHS[name] ?? <circle cx="12" cy="12" r="3.5" />}
+    </svg>
+  );
+}
+
+/** The title with the searched-for text marked, so the eye finds why it matched. */
+function Highlight({ text, query }) {
+  const at = query ? text.toLowerCase().indexOf(query) : -1;
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark>{text.slice(at, at + query.length)}</mark>
+      {text.slice(at + query.length)}
+    </>
+  );
+}
+
 /** Favourites are a per-person convenience, so they live in this browser. */
 const FAV_KEY = 'reports.favourites';
 function readFavourites() {
@@ -285,8 +373,10 @@ function ReportsCenter({ catalogue, error, category, onCategory, onOpen }) {
       type="button"
       className={`rc-rail-item${category === value ? ' is-active' : ''}`}
       onClick={() => onCategory(value)}
+      aria-current={category === value ? 'page' : undefined}
     >
-      <span>{label}</span>
+      <Glyph name={value} className="rc-rail-icon" />
+      <span className="rc-rail-text">{label}</span>
       <span className="rc-rail-count">{count}</span>
     </button>
   );
@@ -294,10 +384,8 @@ function ReportsCenter({ catalogue, error, category, onCategory, onOpen }) {
   return (
     <div className="rc">
       <div className="rc-head">
-        <div>
-          <h1 className="rc-title">Reports Center</h1>
-        </div>
-        <div className="row">
+        <h1 className="rc-title">Reports Center</h1>
+        <div className="rc-head-tools">
           <div className="rc-search">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <circle cx="10.5" cy="10.5" r="6" />
@@ -312,7 +400,8 @@ function ReportsCenter({ catalogue, error, category, onCategory, onOpen }) {
             />
           </div>
           {canVendorPerformance && (
-            <Link to="/vendor-performance" className="btn" title="Which dyers and suppliers to keep">
+            <Link to="/vendor-performance" className="btn rc-dash-link" title="Which dyers and suppliers to keep">
+              <Glyph name="VENDOR" />
               Vendor Performance
             </Link>
           )}
@@ -347,7 +436,13 @@ function ReportsCenter({ catalogue, error, category, onCategory, onOpen }) {
             )}
             {groups.map((g) => (
               <section key={g.value} className="rc-group">
-                <h2 className="rc-group-title">{g.label}</h2>
+                <h2 className="rc-group-title">
+                  <span className="rc-group-icon">
+                    <Glyph name={g.value} />
+                  </span>
+                  {g.label}
+                  <span className="rc-group-count">{g.reports.length}</span>
+                </h2>
                 <ul className="rc-list">
                   {g.reports.map((r) => {
                     const fav = favourites.includes(r.key);
@@ -366,7 +461,12 @@ function ReportsCenter({ catalogue, error, category, onCategory, onOpen }) {
                           </svg>
                         </button>
                         <button type="button" className="rc-open" onClick={() => onOpen(r.key)}>
-                          <span className="rc-name">{r.title}</span>
+                          <span className="rc-name">
+                            <Highlight text={r.title} query={q} />
+                          </span>
+                          <svg className="rc-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="9 6 15 12 9 18" />
+                          </svg>
                         </button>
                       </li>
                     );

@@ -270,6 +270,11 @@ export const purchaseOrders = {
     request({ method: 'POST', url: '/purchase-orders/stationery-items', data: { value } }),
   printDocument: (id) => request({ method: 'GET', url: `/purchase-orders/documents/${id}/print` }),
   approveDocument: (id, body) => request({ method: 'POST', url: `/purchase-orders/documents/${id}/approve`, data: body ?? {} }),
+  /** The rest of an approved line is not coming: close it at what arrived. */
+  close: (id, reason) => request({ method: 'POST', url: `/purchase-orders/${id}/close`, data: { reason } }),
+  /** One delivery address for the document and every line not yet decided. */
+  setDocumentAddress: (id, address) =>
+    request({ method: 'PATCH', url: `/purchase-orders/documents/${id}/address`, data: { address } }),
   rejectDocument: (id, reason) => request({ method: 'POST', url: `/purchase-orders/documents/${id}/reject`, data: { reason } }),
   update: (id, body) => request({ method: 'PATCH', url: `/purchase-orders/${id}`, data: body }),
   remove: (id) => request({ method: 'DELETE', url: `/purchase-orders/${id}` }),
@@ -1113,21 +1118,6 @@ export const notifications = {
   /** Your own daily summary for a day, as it would be sent. Sends nothing. */
   dailySummary: (date) =>
     request({ method: 'GET', url: '/notifications/daily-summary', params: date ? { date } : {} }),
-};
-
-// --- Cost sheets (FOB costing) ---------------------------------------------
-
-export const costSheets = {
-  list: (params) => requestList({ method: 'GET', url: '/cost-sheets', params }),
-  get: (id) => request({ method: 'GET', url: `/cost-sheets/${id}` }),
-  create: (body) => request({ method: 'POST', url: '/cost-sheets', data: body }),
-  update: (id, body) => request({ method: 'PATCH', url: `/cost-sheets/${id}`, data: body }),
-  remove: (id) => request({ method: 'DELETE', url: `/cost-sheets/${id}` }),
-  refreshRates: (id) => request({ method: 'POST', url: `/cost-sheets/${id}/refresh-rates` }),
-  submit: (id, body) => request({ method: 'POST', url: `/cost-sheets/${id}/submit`, data: body ?? {} }),
-  approve: (id, body) => request({ method: 'POST', url: `/cost-sheets/${id}/approve`, data: body ?? {} }),
-  reject: (id, body) => request({ method: 'POST', url: `/cost-sheets/${id}/reject`, data: body }),
-  revise: (id) => request({ method: 'POST', url: `/cost-sheets/${id}/revise` }),
 };
 
 // --- The assistant ---------------------------------------------------------

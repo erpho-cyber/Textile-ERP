@@ -30,7 +30,6 @@ export const pieces = (label) =>
       return n;
     });
 
-const optionalId = uuid.optional().nullable();
 const listValue = optionalText(150);
 
 /** Every register is dated, kept against an order, and for one of its styles. */
@@ -60,16 +59,6 @@ const internalQc = z.object({
   transferredBackToUnit: listValue,
 });
 
-/** The sheet has no order column: the order is optional, the style is not. */
-const finalChecker = z.object({
-  ...head,
-  orderId: optionalId,
-  checkerId: uuid,
-  totalPcsChecked: pieces('Total Pcs Checked'),
-  totalDefect: pieces('Total Defect'),
-  defectType: listValue,
-});
-
 const finishedChecker = z.object({
   ...head,
   checkerId: uuid,
@@ -94,7 +83,6 @@ const reconciliation = z.object({
 
 const CREATE = {
   internalQc,
-  finalChecker,
   finishedChecker,
   spotRectification,
   reconciliation,

@@ -350,6 +350,7 @@ export function calculateRequirement(style, orderQty, effectiveQty) {
       itemCategory: line.itemCategory,
       subCategory: line.subCategory,
       accessoriesItem: line.accessoriesItem,
+      accessoryType: line.accessoryType ?? null,
       description: line.description,
       colorCode: line.colorCode,
       content: line.content,
@@ -759,6 +760,7 @@ export async function getById(id) {
      */
     requirement: requirementByLine[0]?.requirement
       ?? calculateRequirement(order.style, order.orderQty, order.effectiveQty),
+    materials: bomMaterials(requirementByLine),
     procurement,
     /** Each line's margin at its agreed price, against the style's approved cost sheet. */
     costing: await marginsForOrder(order),
@@ -770,6 +772,42 @@ export async function getById(id) {
 }
 
 /** What has been bought and received against this order so far. */
+/**
+ * What the order needs bought, one row per material, for a PO raised as per
+ * style to fill itself from. A material two styles on the order share is one
+ * row with their requirements added, since the PO ceiling bounds it per order.
+ * `qty` is the requirement for the effective quantity, wastage included.
+ */
+function bomMaterials(requirementByLine) {
+  const byKey = new Map();
+  for (const r of requirementByLine) {
+    for (const l of r.requirement?.lines ?? []) {
+      const key = [l.itemCategory, l.subCategory, l.accessoriesItem, l.accessoryType, l.colorCode, l.uom].join('|');
+      const row = byKey.get(key);
+      if (row) {
+        row.qty = row.qty.plus(D(l.withExcess));
+        if (!row.styleNos.includes(r.styleNo)) row.styleNos.push(r.styleNo);
+        continue;
+      }
+      byKey.set(key, {
+        itemCategory: l.itemCategory,
+        subCategory: l.subCategory ?? null,
+        accessoriesItem: l.accessoriesItem ?? null,
+        accessoryType: l.accessoryType ?? null,
+        description: l.description ?? null,
+        colorCode: l.colorCode ?? null,
+        gsm: l.gsm ?? null,
+        content: l.content ?? null,
+        uom: l.uom,
+        hsnCode: l.hsnCode ?? null,
+        styleNos: [r.styleNo],
+        qty: D(l.withExcess),
+      });
+    }
+  }
+  return [...byKey.values()].map((m) => ({ ...m, qty: m.qty.toFixed(4) }));
+}
+
 async function procurementSummary(orderId) {
   const pos = await prisma.purchaseOrder.findMany({
     where: { orderId, deletedAt: null },
@@ -1241,9 +1279,13 @@ export async function setPricing(id, input, actorId) {
 
   await prisma.$transaction(async (tx) => {
     for (const { line, after } of changes) {
+      // Price and value in ONE write: `buyer_order_lines_value_follows_price`
+      // refuses a row holding one without the other, and it is checked per
+      // statement - so pricing an unpriced line, or clearing a priced one,
+      // fails if the value is left for refreshOrderValue to fill in after.
       await tx.buyerOrderLine.update({
         where: { id: line.id },
-        data: { unitPrice: after, updatedById: actorId },
+        data: { unitPrice: after, lineValue: calculateLineValue(line.orderQty, after), updatedById: actorId },
       });
     }
     await tx.buyerOrder.update({

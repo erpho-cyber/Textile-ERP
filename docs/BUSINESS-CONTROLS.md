@@ -147,8 +147,8 @@ that does not say where to deliver or what the tax code is.
 
 | Where | What |
 |---|---|
-| Service | Checks 3, 4 and 5 of nine: planning exists, plan approval exists, and the **latest** version is the approved one |
-| Service | All nine run again inside the posting transaction, against rows it has locked |
+| Service | Checks 3, 4 and 5 of eleven: planning exists, plan approval exists, and the **latest** version is the approved one |
+| Service | All eleven run again inside the posting transaction, against rows it has locked |
 | Database | `cutting_issues_needs_plan_approval` — a posted challan must carry a `plan_approval_id` |
 | UI | Only approved plan approvals are offered in the picker |
 

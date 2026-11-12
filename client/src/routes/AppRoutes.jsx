@@ -16,8 +16,6 @@ const NotFound = lazy(() => import('../pages/Errors.jsx').then((m) => ({ default
 
 const OrderList = lazy(() => import('../pages/orders/OrderList.jsx'));
 const OrderDetail = lazy(() => import('../pages/orders/OrderDetail.jsx'));
-const CostSheetList = lazy(() => import('../pages/costing/CostSheetPages.jsx').then((m) => ({ default: m.CostSheetList })));
-const CostSheetDetail = lazy(() => import('../pages/costing/CostSheetPages.jsx').then((m) => ({ default: m.CostSheetDetail })));
 
 const PlanningHub = lazy(() => import('../pages/planning/PlanningHub.jsx'));
 const PlanningDetail = lazy(() => import('../pages/planning/PlanningDetail.jsx'));
@@ -222,8 +220,6 @@ export default function AppRoutes() {
           {/* --- Orders ---------------------------------------------------- */}
           <Route path="/orders" element={guarded('BUYER_ORDER.VIEW', <OrderList />)} />
           <Route path="/orders/:id" element={guarded('BUYER_ORDER.VIEW', <OrderDetail />)} />
-          <Route path="/cost-sheets" element={guarded('COST_SHEET.VIEW', <CostSheetList />)} />
-          <Route path="/cost-sheets/:id" element={guarded('COST_SHEET.VIEW', <CostSheetDetail />)} />
 
           {/* --- Planning -------------------------------------------------- */}
           {/* One door for both kinds of plan; the hub picks which register to

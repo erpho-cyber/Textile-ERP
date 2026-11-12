@@ -50,6 +50,7 @@ import { Detail, DetailGrid } from '../shared/Detail.jsx';
 import { fmtDate, fmtDateTime, fmtNum, fmtOrder, todayInput } from '../../utils/format.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
+import { OrderTile, OrderTiles } from '../../components/OrderTiles.jsx';
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
 
 const n0 = (v) => fmtNum(v, { decimals: 0 });
@@ -118,34 +119,23 @@ export function DispatchList() {
       />
 
       {ready.length > 0 && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="card-header">Packed and ready to go</div>
-          <div className="card-body">
-            <TableWrap>
-              <table className="data">
-                <thead>
-                  <tr><th>Order</th><th>Buyer</th><th className="num">Packed</th><th className="num">Ready pcs</th><th className="num">Ready boxes</th><th /></tr>
-                </thead>
-                <tbody>
-                  {ready.map((o) => (
-                    <tr key={o.orderId}>
-                      <td>{o.orderNo}</td>
-                      <td>{o.buyerName}</td>
-                      <td className="num">{n0(o.pcsPacked)}</td>
-                      <td className="num"><strong>{n0(o.pcsReady)}</strong></td>
-                      <td className="num">{n0(o.boxesReady)}</td>
-                      <td className="num">
-                        {can('DISPATCH.CREATE') && (
-                          <button type="button" className="btn btn-sm" onClick={() => navigate(`/dispatches/new?order=${o.orderId}`)}>Dispatch</button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          </div>
-        </div>
+        <OrderTiles title="Packed and ready to go">
+          {ready.map((o) => (
+            <OrderTile
+              key={o.orderId}
+              title={o.orderNo}
+              sub={o.buyerName}
+              figures={[
+                { label: 'Packed', value: n0(o.pcsPacked) },
+                { label: 'Ready pcs', value: n0(o.pcsReady), key: true },
+                { label: 'Ready boxes', value: n0(o.boxesReady) },
+              ]}
+              action={can('DISPATCH.CREATE') && (
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate(`/dispatches/new?order=${o.orderId}`)}>Dispatch</button>
+              )}
+            />
+          ))}
+        </OrderTiles>
       )}
 
       <div className="filter-row">
@@ -205,7 +195,7 @@ export function DispatchList() {
                   <td>{r.carrierRef}</td>
                   <td className="nowrap">{r.eta ? fmtDate(r.eta) : ''}</td>
                   <td><StatusBadge status={r.status} /></td>
-                  <td>{r.remarks}</td>
+                  <td className="cell-note" title={r.remarks ?? undefined}>{r.remarks}</td>
                 </tr>
               ))}
             </tbody>

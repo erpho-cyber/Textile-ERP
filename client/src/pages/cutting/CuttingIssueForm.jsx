@@ -35,7 +35,7 @@
  *  The container comes from the plan approval; it is typed only when the
  *  approval carries none.
  *
- *  The pieces stepper is measured against the checked pieces ready for
+ *  The pieces stepper is measured against the received pieces ready for
  *  stitching (Cut Pieces Receipt), which is the quantity check 11 holds it to,
  *  and its Max fills that in.
  *
@@ -43,7 +43,7 @@
  * an explicit warning that posting cannot be undone.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   cutPiecesReceipts as cprApi,
@@ -68,35 +68,39 @@ import { CollapsibleField, Field, MasterSelect, PageHeader, TextArea, TextInput 
 import { fmtNum, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
 
+let unitKeySeq = 0;
+const blankUnit = () => ({ key: ++unitKeySeq, firmName: '', pcs: '', handles: '' });
+
 export default function CuttingIssueForm() {
   const navigate = useNavigate();
 
   const [orders, setOrders] = useState([]);
   const [approvals, setApprovals] = useState(null);
   const [issues, setIssues] = useState(null);
-  /** Checked cut pieces for the order - what check 11 lets go to stitching. */
+  /** Received cut pieces for the order - what check 11 lets go to stitching. */
   const [pieces, setPieces] = useState(null);
 
   const [orderId, setOrderId] = useState('');
   const [approvalId, setApprovalId] = useState('');
   const [planningId, setPlanningId] = useState('');
-  const [fabricIssueId, setFabricIssueId] = useState('');
+  /** Every fabric issue the pieces were cut from, in the order they were picked. */
+  const [fabricIssueIds, setFabricIssueIds] = useState([]);
   const [containerNo, setContainerNo] = useState('');
-  const [cuttingPcs, setCuttingPcs] = useState('');
-  const [cuttingPcsDamaged, setCuttingPcsDamaged] = useState('');
-  const [handleIssued, setHandleIssued] = useState('');
   const [remarks, setRemarks] = useState('');
   /*
-   * The stitching unit the pieces go to. Required: Stitching, Hourly
-   * Monitoring and Inline QC each list only the orders cut FOR their unit
-   * (CuttingIssue.firmName), so a challan posted with no unit sent its pieces
-   * nowhere any later screen could find them.
+   * The stitching units the pieces go to, and how many each. Required:
+   * Stitching, Hourly Monitoring and Inline QC each list only the orders cut
+   * FOR their unit (CuttingIssue.firmName), so a challan posted with no unit
+   * sent its pieces nowhere any later screen could find them. Several units
+   * post as one challan each, so every unit's screens still find their own.
    */
-  const [firmName, setFirmName] = useState('');
+  const [units, setUnits] = useState(() => [blankUnit()]);
+  const setUnit = (key, patch) => setUnits((us) => us.map((u) => (u.key === key ? { ...u, ...patch } : u)));
+  const cuttingPcs = units.reduce((a, u) => a + (Number(u.pcs) || 0), 0);
 
   // No fabric quantities here: the cloth the pieces were cut from is accounted
   // for on the Cut Pieces Receipt, where they were counted in. This challan
-  // sends checked pieces to stitching and moves no fabric.
+  // sends received pieces to stitching and moves no fabric.
 
   /** The order's style panel list, when it has one: handles are then derived. */
   const [perBag, setPerBag] = useState(null);
@@ -118,7 +122,9 @@ export default function CuttingIssueForm() {
 
   const order = orders.find((o) => o.id === orderId);
   const approval = (approvals ?? []).find((a) => a.id === approvalId);
-  const issue = (issues ?? []).find((i) => i.id === fabricIssueId);
+  const chosenIssues = fabricIssueIds.map((id) => (issues ?? []).find((i) => i.id === id)).filter(Boolean);
+  const toggleIssue = (id) =>
+    setFabricIssueIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   function chooseApproval(a) {
     setApprovalId(a.id);
@@ -159,7 +165,7 @@ export default function CuttingIssueForm() {
         const rows = r.rows ?? [];
         setIssues(rows);
         const posted = rows.filter((i) => i.posted);
-        if (posted.length === 1) setFabricIssueId(posted[0].id);
+        if (posted.length === 1) setFabricIssueIds([posted[0].id]);
       })
       .catch(loadFailed(setIssues, 'issues'));
     // Informational: a role without the receipt register simply gets no figure.
@@ -175,8 +181,8 @@ export default function CuttingIssueForm() {
   // The fabric step answers itself when the approval step did and there was
   // only one issue to choose - move straight on to the pieces.
   useEffect(() => {
-    if (step === 3 && approvalId && fabricIssueId && issues?.filter((i) => i.posted).length === 1) setStep(4);
-  }, [step, approvalId, fabricIssueId, issues]);
+    if (step === 3 && approvalId && fabricIssueIds.length && issues?.filter((i) => i.posted).length === 1) setStep(4);
+  }, [step, approvalId, fabricIssueIds, issues]);
 
   /** The eleven checks, run by the server as the form is filled in. */
   const runPreview = useCallback(async () => {
@@ -190,9 +196,11 @@ export default function CuttingIssueForm() {
           orderId,
           planningId: planningId || null,
           planApprovalId: approvalId || null,
-          fabricIssueId: fabricIssueId || null,
+          fabricIssueIds,
           containerNo: containerNo || null,
-          cuttingPcsIssued: cuttingPcs === '' ? undefined : String(cuttingPcs),
+          // The checks hold the whole lot, across every unit, to the plan and
+          // to the received pieces - each unit's challan is a part of it.
+          cuttingPcsIssued: cuttingPcs > 0 ? String(cuttingPcs) : undefined,
         }),
       );
       setError('');
@@ -200,7 +208,7 @@ export default function CuttingIssueForm() {
       setPreview(null);
       setError(e.message);
     }
-  }, [orderId, planningId, approvalId, fabricIssueId, containerNo, cuttingPcs]);
+  }, [orderId, planningId, approvalId, fabricIssueIds, containerNo, cuttingPcs]);
 
   useEffect(() => {
     const id = setTimeout(runPreview, 350);
@@ -214,56 +222,79 @@ export default function CuttingIssueForm() {
    * runs the checks again inside the transaction. Doing it in two steps means a
    * challan that fails on the last check still exists as a draft to come back
    * to, rather than being lost.
+   *
+   * SEVERAL UNITS ARE SEVERAL CHALLANS - one each, since every unit's screens
+   * list only the challans cut for it. All are drafted first, then posted in
+   * turn; one refused part way leaves the rest as drafts, and the message says
+   * which went through so nothing is posted twice.
    */
   async function post() {
     setBusy(true);
     setError('');
+    const done = [];
+    const drafts = [];
     try {
-      const draft = await ciApi.create({
-        issueDate: todayInput(),
-        orderId,
-        planningId: planningId || null,
-        planApprovalId: approvalId || null,
-        fabricIssueId: fabricIssueId || null,
-        containerNo: containerNo || null,
-        firmName,
-        plannedCutting: preview?.context.plannedCuttingPcs ?? undefined,
-        cuttingPcsIssued: String(cuttingPcs),
-        cuttingPcsDamaged: String(cuttingPcsDamaged || 0),
-        // Derived on the server from the style's panel list where it has one.
-        handleIssued: perBag || handleIssued === '' ? undefined : String(handleIssued),
-        remarks: remarks || null,
-      });
-
-      const posted = await ciApi.post(draft.id, { remarks: remarks || undefined });
+      for (const u of units) {
+        drafts.push(
+          await ciApi.create({
+            issueDate: todayInput(),
+            orderId,
+            planningId: planningId || null,
+            planApprovalId: approvalId || null,
+            fabricIssueIds,
+            containerNo: containerNo || null,
+            firmName: u.firmName,
+            plannedCutting: preview?.context.plannedCuttingPcs ?? undefined,
+            cuttingPcsIssued: String(u.pcs),
+            // Derived on the server from the style's panel list where it has one.
+            handleIssued: perBag || u.handles === '' ? undefined : String(u.handles),
+            remarks: remarks || null,
+          }),
+        );
+      }
+      for (const d of drafts) {
+        done.push(await ciApi.post(d.id, { remarks: remarks || undefined }));
+      }
       setConfirming(false);
-      navigate(`/cutting-issues/${posted.id}`);
+      navigate(done.length === 1 ? `/cutting-issues/${done[0].id}` : '/cutting-issues');
     } catch (e) {
-      setError(e.message);
+      const left = drafts.slice(done.length).map((d) => d.challanNo);
+      setError(
+        done.length
+          ? `${done.map((d) => d.challanNo).join(', ')} posted. ` +
+              `${left.join(', ')} could not be: ${e.message} It is saved as a draft - post it from All challans.`
+          : e.message,
+      );
       setBusy(false);
       setConfirming(false);
     }
   }
 
   const ctx = preview?.context;
-  const ready = preview?.canPost && Number(cuttingPcs) > 0 && Boolean(firmName);
   const readyPcs = pieces ? Math.max(0, Number(pieces.pcsReadyToIssue ?? 0)) : null;
-  const handles = perBag
-    ? fmtNum(Number(cuttingPcs || 0) * perBag.handlesPerBag)
-    : handleIssued === '' ? '—' : fmtNum(handleIssued);
+  const handlesOf = (u) => (perBag ? (Number(u.pcs) || 0) * perBag.handlesPerBag : Number(u.handles) || 0);
+  const handles = perBag || units.some((u) => u.handles !== '')
+    ? fmtNum(units.reduce((a, u) => a + handlesOf(u), 0))
+    : '—';
+  const unitNames = units.map((u) => u.firmName).filter(Boolean);
+  const repeatedUnit = unitNames.find((n, i) => unitNames.indexOf(n) !== i);
+  const unitsReady = units.every((u) => u.firmName && Number(u.pcs) > 0) && !repeatedUnit;
+  const ready = preview?.canPost && cuttingPcs > 0 && unitsReady;
 
   /** Why Post is still disabled, in one line under the button. */
   const blocker = !orderId
     ? 'Choose the order.'
     : !approvalId
       ? 'Choose the approved plan.'
-      : !(Number(cuttingPcs) > 0)
-        ? 'Enter the pieces going to stitching.'
-        : !firmName
-          ? 'Choose the stitching unit the pieces go to.'
-          : preview && !preview.canPost
-          ? `${preview.failures.length} check${preview.failures.length === 1 ? '' : 's'} not passed - see above.`
-          : null;
+      : units.some((u) => !u.firmName)
+        ? `Choose the stitching unit${units.length > 1 ? ' on every row' : ' the pieces go to'}.`
+        : repeatedUnit
+          ? `${repeatedUnit} is chosen twice - put its pieces on one row.`
+          : units.some((u) => !(Number(u.pcs) > 0))
+            ? `Enter the pieces going to ${units.length > 1 ? 'each unit' : 'stitching'}.`
+            : preview && !preview.canPost
+              ? `${preview.failures.length} check${preview.failures.length === 1 ? '' : 's'} not passed - see above.`
+              : null;
 
   return (
     <div className="floor-page ci-page">
@@ -300,9 +331,9 @@ export default function CuttingIssueForm() {
                 setOrderId(id);
                 setApprovalId('');
                 setPlanningId('');
-                setFabricIssueId('');
+                setFabricIssueIds([]);
                 setContainerNo('');
-                setCuttingPcs('');
+                setUnits([blankUnit()]);
                 setStep(2);
               }}
               searchPlaceholder="Search or scan an order number..."
@@ -380,12 +411,15 @@ export default function CuttingIssueForm() {
             index={3}
             title="Which fabric it was cut from"
             open={step === 3 && Boolean(approvalId)}
-            done={Boolean(approvalId && fabricIssueId)}
+            done={Boolean(approvalId && fabricIssueIds.length)}
             onReopen={() => setStep(3)}
             summary={
-              issue
-                ? `${issue.issueNo} · roll ${issue.roll?.rollNo ?? '—'} · ${fmtNum(issue.fabricQtyIssued)} ${issue.uom}`
-                : ''
+              chosenIssues.length === 1
+                ? `${chosenIssues[0].issueNo} · roll ${chosenIssues[0].roll?.rollNo ?? '—'} · ` +
+                  `${fmtNum(chosenIssues[0].fabricQtyIssued)} ${chosenIssues[0].uom}`
+                : chosenIssues.length > 1
+                  ? `${chosenIssues.length} issues · ${chosenIssues.map((i) => i.issueNo).join(', ')}`
+                  : ''
             }
           >
             {issues === null ? (
@@ -396,13 +430,12 @@ export default function CuttingIssueForm() {
               </FloorAlert>
             ) : (
               <>
+                {/* Tapping toggles: the pieces are often cut from several
+                    rolls, so the supervisor says when the list is complete. */}
                 <PickerList
                   items={issues}
-                  selectedId={fabricIssueId}
-                  onSelect={(id) => {
-                    setFabricIssueId(id);
-                    setStep(4);
-                  }}
+                  selectedIds={fabricIssueIds}
+                  onSelect={toggleIssue}
                   searchPlaceholder="Search an issue or roll number..."
                   searchKeys={['issueNo']}
                   render={(i, { selected, select }) => (
@@ -422,6 +455,13 @@ export default function CuttingIssueForm() {
                     />
                   )}
                 />
+                {fabricIssueIds.length > 0 && (
+                  <div className="floor-actions">
+                    <BigButton onClick={() => setStep(4)}>
+                      Continue with {fabricIssueIds.length} fabric issue{fabricIssueIds.length === 1 ? '' : 's'}
+                    </BigButton>
+                  </div>
+                )}
               </>
             )}
           </FloorStep>
@@ -431,9 +471,9 @@ export default function CuttingIssueForm() {
             index={4}
             title="How many pieces"
             open={step === 4 && Boolean(approvalId)}
-            done={Number(cuttingPcs) > 0}
+            done={cuttingPcs > 0}
             onReopen={() => setStep(4)}
-            summary={`${fmtNum(cuttingPcs)} pcs to ${firmName || 'stitching'}`}
+            summary={`${fmtNum(cuttingPcs)} pcs to ${unitNames.join(', ') || 'stitching'}`}
           >
             {/* Typed only when the approval does not carry one. Otherwise it is
                 the approval's and is shown, not edited. */}
@@ -443,66 +483,107 @@ export default function CuttingIssueForm() {
               </Field>
             )}
 
-            <Field label="Stitching unit" required hint="The unit these pieces go to. Its Stitching screen lists only what was cut for it.">
-              <MasterSelect
-                listCode="StitchingUnit"
-                value={firmName}
-                currentValue={firmName}
-                onChange={(e) => setFirmName(e.target.value)}
-                placeholder="Choose the receiving unit..."
-              />
-            </Field>
+            {/* One block per unit. Each becomes its own challan, because each
+                unit's Stitching screen lists only what was cut for it. */}
+            {units.map((u, i) => {
+              // What is left for this unit once the other rows have theirs.
+              const others = units.reduce((a, o) => (o.key === u.key ? a : a + (Number(o.pcs) || 0)), 0);
+              const pool = readyPcs ?? (ctx?.plannedCuttingPcs != null ? Number(ctx.plannedCuttingPcs) : null);
+              const left = pool == null ? null : Math.max(0, pool - others);
+              const multi = units.length > 1;
+              const firstWith = units.findIndex((o) => o.firmName && o.firmName === u.firmName);
+              const repeated = u.firmName && firstWith !== i;
+              return (
+                <div key={u.key} className={multi ? 'ci-unit ci-unit-card' : 'ci-unit'}>
+                  {multi && (
+                    <div className="ci-unit-head">
+                      <span>Unit {i + 1}</span>
+                      <button type="button" className="btn btn-sm" aria-label={`Remove unit ${i + 1}`}
+                        onClick={() => setUnits((us) => us.filter((x) => x.key !== u.key))}>
+                        Remove
+                      </button>
+                    </div>
+                  )}
 
-            <QtyStepper
-              id="ci-pcs"
-              value={cuttingPcs}
-              onChange={setCuttingPcs}
-              uom="Pcs"
-              label="Good pieces going to stitching"
-              available={readyPcs}
-              max={readyPcs ?? ctx?.plannedCuttingPcs}
-              hint={
-                readyPcs === null
-                  ? 'Only pieces checked on a Cut Pieces Receipt can be issued.'
-                  : undefined
-              }
-            />
+                  <div className={multi ? 'ci-unit-row' : undefined}>
+                    <Field
+                      label="Stitching unit"
+                      required
+                      error={repeated ? `Already chosen for unit ${firstWith + 1}` : undefined}
+                    >
+                      <MasterSelect
+                        listCode="StitchingUnit"
+                        value={u.firmName}
+                        currentValue={u.firmName}
+                        onChange={(e) => setUnit(u.key, { firmName: e.target.value })}
+                        placeholder="Choose the receiving unit..."
+                      />
+                    </Field>
+
+                    <QtyStepper
+                      id={`ci-pcs-${u.key}`}
+                      value={u.pcs}
+                      onChange={(v) => setUnit(u.key, { pcs: v })}
+                      uom="Pcs"
+                      label={multi ? 'Good pieces' : 'Good pieces going to stitching'}
+                      available={readyPcs === null ? null : left}
+                      max={left ?? undefined}
+                      compact={multi}
+                      hint={
+                        readyPcs === null && i === 0
+                          ? 'Only pieces received on a Cut Pieces Receipt can be issued.'
+                          : undefined
+                      }
+                    />
+                  </div>
+
+                  {!perBag && (
+                    <QtyStepper
+                      id={`ci-handles-${u.key}`}
+                      value={u.handles}
+                      onChange={(v) => setUnit(u.key, { handles: v })}
+                      uom="Pcs"
+                      label="Handles issued"
+                      compact
+                    />
+                  )}
+                </div>
+              );
+            })}
+
+            <div className="ci-units-foot">
+              <button type="button" className="btn" onClick={() => setUnits((us) => [...us, blankUnit()])}>
+                + Add another unit
+              </button>
+            </div>
+
             {readyPcs === 0 && (
-              <FloorAlert kind="warning" title="No checked pieces ready">
-                Count the cut pieces in and record their check on a{' '}
-                <Link to="/cut-pieces-receipts">Cut Pieces Receipt</Link> first.
+              <FloorAlert kind="warning" title="No cut pieces ready">
+                Count the cut pieces in on a <Link to="/cut-pieces-receipts">Cut Pieces Receipt</Link> first.
               </FloorAlert>
             )}
 
-            <div className="ci-two">
-              <QtyStepper
-                id="ci-damaged"
-                value={cuttingPcsDamaged}
-                onChange={setCuttingPcsDamaged}
-                uom="Pcs"
-                label="Damaged / rejected"
-                compact
-              />
-              {perBag ? (
-                <div className="ci-derived">
-                  <div className="qty-label">Handles</div>
-                  <div className="ci-derived-value">{handles}</div>
-                  <div className="hint">
-                    {perBag.handlesPerBag} per bag, from the style&apos;s panel list ·{' '}
-                    {fmtNum(Number(cuttingPcs || 0) * perBag.panelsPerBag)} panels in all
-                  </div>
+            {(cuttingPcs > 0 || perBag) && (
+              <div className="ci-totals">
+                <div>
+                  <div className="ci-totals-label">To stitching</div>
+                  <div className="ci-totals-value">{fmtNum(cuttingPcs)} <span>pcs</span></div>
+                  {units.length > 1 && <div className="ci-totals-sub">{units.length} units</div>}
                 </div>
-              ) : (
-                <QtyStepper
-                  id="ci-handles"
-                  value={handleIssued}
-                  onChange={setHandleIssued}
-                  uom="Pcs"
-                  label="Handles issued"
-                  compact
-                />
-              )}
-            </div>
+                <div>
+                  <div className="ci-totals-label">Handles</div>
+                  <div className="ci-totals-value">{handles}</div>
+                  {perBag && <div className="ci-totals-sub">{perBag.handlesPerBag} per bag</div>}
+                </div>
+                {perBag && (
+                  <div>
+                    <div className="ci-totals-label">Panels</div>
+                    <div className="ci-totals-value">{fmtNum(cuttingPcs * perBag.panelsPerBag)}</div>
+                    <div className="ci-totals-sub">{perBag.panelsPerBag} per bag</div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <CollapsibleField>
               <Field label="Remarks">
@@ -543,6 +624,11 @@ export default function CuttingIssueForm() {
                   <dt>Container</dt><dd>{containerNo || ctx.containerNo || '—'}</dd>
                   <dt>Fabric</dt><dd>{ctx.fabricIssueNo ?? '—'}{ctx.rollNo ? ` · roll ${ctx.rollNo}` : ''}</dd>
                   <dt>To stitching</dt><dd><strong>{cuttingPcs ? `${fmtNum(cuttingPcs)} pcs` : '—'}</strong></dd>
+                  {units.length > 1 && units.map((u, i) => (
+                    <Fragment key={u.key}>
+                      <dt>{u.firmName || `Unit ${i + 1}`}</dt><dd>{u.pcs ? `${fmtNum(u.pcs)} pcs` : '—'}</dd>
+                    </Fragment>
+                  ))}
                 </dl>
               )}
             </>
@@ -550,7 +636,7 @@ export default function CuttingIssueForm() {
 
           <div className="ci-post">
             <BigButton onClick={() => setConfirming(true)} disabled={!ready}>
-              Post the challan
+              {units.length > 1 ? `Post ${units.length} challans` : 'Post the challan'}
             </BigButton>
             {blocker && <div className="hint ci-blocker">{blocker}</div>}
           </div>
@@ -568,18 +654,19 @@ export default function CuttingIssueForm() {
         lines={[
           { label: 'Order', value: ctx?.orderNo },
           { label: 'Style', value: ctx?.styleNo },
-          { label: 'Stitching unit', value: firmName },
+          ...(units.length === 1
+            ? [{ label: 'Stitching unit', value: units[0].firmName }]
+            : units.map((u) => ({ label: u.firmName, value: `${fmtNum(u.pcs)} pcs` }))),
           { label: 'Pieces', value: fmtNum(cuttingPcs) },
-          { label: 'Damaged', value: cuttingPcsDamaged ? fmtNum(cuttingPcsDamaged) : '0' },
           { label: 'Handles', value: handles },
           { label: 'Plan approval', value: `${ctx?.approvalNo} (v${ctx?.approvalVersion})` },
-          { label: 'Fabric issue', value: ctx?.fabricIssueNo ?? '—' },
+          { label: chosenIssues.length > 1 ? 'Fabric issues' : 'Fabric issue', value: ctx?.fabricIssueNo ?? '—' },
         ]}
         warning={
           'This is the last document in the pipeline. Once posted it is permanent — there is nothing ' +
           'downstream of it that could correct it, and cloth that has been cut cannot be un-cut.'
         }
-        confirmLabel="Post the challan"
+        confirmLabel={units.length > 1 ? `Post ${units.length} challans` : 'Post the challan'}
         onConfirm={post}
         onCancel={() => setConfirming(false)}
         busy={busy}

@@ -15,6 +15,7 @@ import { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock.js';
 import { invalidateMasterList, useMasterList } from '../hooks/useMasterList.js';
 import { purchaseOrders as poApi } from '../services/erp.js';
 import { Combobox } from './Combobox.jsx';
@@ -474,18 +475,14 @@ export const RecordSelect = forwardRef(function RecordSelect(
 
 export function Modal({ title, onClose, children, footer, size = '' }) {
   const boxRef = useRef(null);
+  useBodyScrollLock();
 
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') onClose?.();
     };
     document.addEventListener('keydown', onKey);
-    const { overflow } = document.body.style;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
   /*

@@ -43,9 +43,10 @@ import {
   TextInput,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { fmtDate, fmtNum, fmtOrder, fmtOrderStyle } from '../../utils/format.js';
+import { fmtBuyer, fmtDate, fmtNum, fmtOrder, fmtOrderStyle } from '../../utils/format.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
+import { OrderTile, OrderTiles } from '../../components/OrderTiles.jsx';
 import { boxCount, cartonMakeUp, packetsLabel, packetsTotal } from '../../utils/packets.js';
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
 
@@ -75,6 +76,11 @@ export function PackingList() {
   }, [loadOptions]);
 
   const orders = [...new Map(options.map((o) => [o.orderId, o])).values()];
+  // An order whose packed pieces have all left, with none waiting, is done
+  // here; it stays in the Add boxes dropdown, which reads `options`.
+  const inHand = options.filter(
+    (o) => num(o.pcsAvailable) > 0 || num(o.pcsShipped) < num(o.pcsPacked),
+  );
   const totals = list.meta?.totals;
   const sortProps = { sortBy: list.sortBy, sortDir: list.sortDir, onSort: list.toggleSort };
 
@@ -90,38 +96,27 @@ export function PackingList() {
         }
       />
 
-      {options.length > 0 && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="card-header">Needle-checked, and what is packed</div>
-          <div className="card-body">
-            <TableWrap>
-              <table className="data">
-                <thead>
-                  <tr>
-                    <th>Order · Style</th>
-                    <th className="num">Order qty</th>
-                    <th className="num">Needle-checked</th>
-                    <th className="num">Packed</th>
-                    <th className="num">Boxes</th>
-                    <th className="num">Still to pack</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {options.map((o) => (
-                    <tr key={o.key}>
-                      <td>{optionLabel(o)}</td>
-                      <td className="num">{n0(o.orderQty)}</td>
-                      <td className="num">{n0(o.pcsNeedleChecked)}</td>
-                      <td className="num"><strong>{n0(o.pcsPacked)}</strong></td>
-                      <td className="num">{n0(o.boxesPacked)}</td>
-                      <td className="num">{n0(Math.max(0, num(o.pcsAvailable)))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          </div>
-        </div>
+      {inHand.length > 0 && (
+        <OrderTiles title="Needle-checked, and what is packed">
+          {/* Those with pieces still to pack first: they are the work. */}
+          {[...inHand]
+            .sort((a, b) => Math.max(0, num(b.pcsAvailable)) - Math.max(0, num(a.pcsAvailable)))
+            .map((o) => (
+              <OrderTile
+                key={o.key}
+                title={o.orderNo}
+                sub={[o.style?.styleNo ?? o.styleNo, fmtBuyer(o.buyer ?? o)].filter(Boolean).join(' · ')}
+                badge={`${n0(o.boxesPacked)} boxes`}
+                progress={num(o.orderQty) ? num(o.pcsPacked) / num(o.orderQty) : null}
+                figures={[
+                  { label: 'Order qty', value: n0(o.orderQty) },
+                  { label: 'Checked', value: n0(o.pcsNeedleChecked) },
+                  { label: 'Packed', value: n0(o.pcsPacked), key: true },
+                  { label: 'To pack', value: n0(Math.max(0, num(o.pcsAvailable))) },
+                ]}
+              />
+            ))}
+        </OrderTiles>
       )}
 
       <div className="filter-row">
@@ -181,7 +176,7 @@ export function PackingList() {
                   <td>{r.order?.orderNo}</td>
                   <td className="code">{r.style?.styleNo}</td>
                   <td className="num">{n0(r.orderQty)}</td>
-                  <td>{r.style?.styleDescription}</td>
+                  <td className="cell-name">{r.style?.styleDescription}</td>
                   <td>{r.colorCode}</td>
                   <td className="num">{n0(r.pcsPerBox)}</td>
                   <td className="nowrap">{r.packing}</td>
@@ -195,7 +190,7 @@ export function PackingList() {
                   <td className="num">{r.widthCm == null ? '' : fmtNum(r.widthCm, { decimals: 1 })}</td>
                   <td className="num">{r.heightCm == null ? '' : fmtNum(r.heightCm, { decimals: 1 })}</td>
                   <td className="num">{cbm(r.cbm)}</td>
-                  <td>{r.remarks}</td>
+                  <td className="cell-note" title={r.remarks ?? undefined}>{r.remarks}</td>
                   <td className="nowrap">
                     {r.dispatch ? <><span className="code">{r.dispatch.dispatchNo}</span> <StatusBadge status={r.dispatch.status} /></> : ''}
                   </td>

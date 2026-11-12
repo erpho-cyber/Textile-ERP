@@ -104,6 +104,7 @@ export default function PurchaseOrderList() {
   const [banner, setBanner] = useState(null);
 
   const canCreate = can('PURCHASE_ORDER.CREATE');
+  const canEdit = can('PURCHASE_ORDER.EDIT');
 
   useEffect(() => {
     vendorsApi.options().then(setVendorOptions).catch(loadFailed(setVendorOptions, 'vendors'));
@@ -293,7 +294,16 @@ export default function PurchaseOrderList() {
                     <td>
                       <StatusBadge status={doc.status} />
                     </td>
-                    <td />
+                    {/* Lines are edited one by one on the document, so Edit
+                        opens it - while anything on it is still undecided. */}
+                    <td className="actions">
+                      {canEdit && ['PENDING', 'PARTLY_APPROVED'].includes(doc.approvalStatus) && (
+                        <button type="button" className="btn btn-sm"
+                          onClick={(e) => { e.stopPropagation(); navigate(`/purchase-orders/documents/${doc.id}`); }}>
+                          Edit
+                        </button>
+                      )}
+                    </td>
                   </tr>
                   );
                 })}
@@ -314,6 +324,7 @@ export default function PurchaseOrderList() {
         <Modal title="New purchase order" size="wide" onClose={() => setCreating(false)}>
           <PurchaseOrderForm
             onCancel={() => setCreating(false)}
+            onAddItem={(fromPo) => navigate('/purchase-orders/new-document', { state: { fromPo } })}
             onSaved={(saved) => {
               setCreating(false);
               setBanner({

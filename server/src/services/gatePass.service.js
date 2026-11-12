@@ -41,6 +41,7 @@ import { OPTIONS_LIMIT, searchFilter } from '../utils/http.js';
 import { assertValueInList } from './masterList.service.js';
 import { nextNumber, peekNumber } from './documentNumber.service.js';
 import * as engine from './approvalEngine.js';
+import * as grnService from './grn.service.js';
 
 export const SORTABLE = [
   'gatePassNo',
@@ -115,6 +116,10 @@ const INCLUDE = {
       firmName: true,
       cuttingPcsIssued: true,
     },
+  },
+  extraLines: {
+    orderBy: { lineNo: 'asc' },
+    include: { purchaseOrder: { select: { id: true, poId: true } } },
   },
 };
 
@@ -369,6 +374,35 @@ function project(gp) {
   };
 }
 
+/**
+ * Every line of the delivery in one shape: line 1 from the pass's own columns,
+ * then the further lines. Only an allocated pass has any.
+ */
+function linesOf(gp) {
+  if (!gp.linkedDocNo) return [];
+  const shape = (l, lineNo) => {
+    const variation = D(l.variationPct);
+    return {
+      lineNo,
+      linkedDocNo: l.linkedDocNo,
+      purchaseOrderId: l.purchaseOrderId,
+      dyeIssueId: l.dyeIssueId,
+      item: l.item,
+      qty: l.qty,
+      uom: l.uom,
+      receivedQty: l.receivedQty,
+      variationPct: l.variationPct,
+      variationPctDisplay: variation.mul(100).toDecimalPlaces(2).toFixed(2),
+      variationDirection:
+        l.receivedQty === null ? null : variation.isZero() ? 'EXACT' : variation.isPositive() ? 'SHORT' : 'EXCESS',
+    };
+  };
+  return [shape(gp, 1), ...(gp.extraLines ?? []).map((l) => shape(l, l.lineNo))];
+}
+
+/** Matches a pass on any of its lines, not only line 1. */
+const onAnyLine = (field, value) => ({ OR: [{ [field]: value }, { extraLines: { some: { [field]: value } } }] });
+
 // ===========================================================================
 //  QUERIES
 // ===========================================================================
@@ -385,8 +419,6 @@ export async function list(query) {
     ...(status ? { status } : {}),
     ...(purpose ? { purpose } : {}),
     ...(vendorId ? { vendorId } : {}),
-    ...(purchaseOrderId ? { purchaseOrderId } : {}),
-    ...(linkedDocNo ? { linkedDocNo } : {}),
     ...(dateFrom || dateTo
       ? {
           gatePassDate: {
@@ -395,9 +427,14 @@ export async function list(query) {
           },
         }
       : {}),
-    // "Show me the deliveries that did not match" - the checker's daily job.
-    ...(withVariation ? { NOT: { variationPct: 0 } } : {}),
-    ...searchFilter(search, SEARCH),
+    // A PO, a document number or a variation on ANY line of the delivery.
+    AND: [
+      purchaseOrderId && onAnyLine('purchaseOrderId', purchaseOrderId),
+      linkedDocNo && onAnyLine('linkedDocNo', linkedDocNo),
+      // "Show me the deliveries that did not match" - the checker's daily job.
+      withVariation && onAnyLine('NOT', { variationPct: 0 }),
+      searchFilter(search, SEARCH),
+    ].filter(Boolean),
   };
 
   const [rows, total] = await Promise.all([
@@ -435,6 +472,7 @@ export async function getById(id) {
 
   return {
     ...project(gp),
+    lines: linesOf(gp),
     reference: referenceOf(gp),
     grns,
     usage,
@@ -780,9 +818,27 @@ export async function update(id, input, actorId) {
  *  goods from one order's receipt history to another's. A pass allocated to the
  *  wrong document is corrected by cancelling it and raising the right one,
  *  which leaves both facts on the record.
+ *
+ *  ALLOCATING AGAINST A PO IS THE RECEIPT.
+ *
+ *  An inward pass allocated to PO lines puts the goods into stock in the same
+ *  act: a receipt is posted for every PO line on the pass, at what is still
+ *  due on it unless `received` says what actually came, through exactly the
+ *  path a GRN keyed by hand takes - ledger, rolls, the PO's running total,
+ *  the tolerance judgement - and that receipt clears the pass. The receipt's
+ *  bill number is the gate pass number and its date the gate pass date.
+ *
+ *  If the receipt is refused (an over-receipt nobody confirmed, a roll number
+ *  already used), the allocation is undone, so the pass is never left matched
+ *  to an order with its goods nowhere in stock. Job work is allocated only:
+ *  its goods come back on a dyeing receipt.
  * ---------------------------------------------------------------------------
  */
-export async function allocate(id, { linkedDocNo, qty, purpose, remarks }, actor) {
+export async function allocate(
+  id,
+  { linkedDocNo, alsoLinkedDocNos = [], qty, purpose, remarks, received = [], acknowledgeToleranceBreach },
+  actor,
+) {
   const gp = await prisma.gatePass.findFirst({ where: { id, deletedAt: null } });
   if (!gp) throw ApiError.notFound('Gate pass');
 
@@ -798,6 +854,32 @@ export async function allocate(id, { linkedDocNo, qty, purpose, remarks }, actor
   }
 
   const reference = await resolveReference(linkedDocNo, { type: gp.type });
+
+  /*
+   * THE SAME DELIVERY, SEVERAL LINES.
+   *
+   * A lorry carrying three lines of a PO is one pass and, later, one GRN. The
+   * first document is line 1 - the pass's own columns - and every further one
+   * becomes a GatePassLine at its outstanding quantity. All are checked BEFORE
+   * anything is written, so a line with nothing outstanding refuses the whole
+   * act rather than leaving it half done.
+   */
+  const extraNos = [...new Set(alsoLinkedDocNos.map((n) => n.trim()))].filter((n) => n && n !== linkedDocNo.trim());
+  const extras = [];
+  for (const no of extraNos) {
+    const ref = await resolveReference(no, { type: gp.type });
+    if (ref.kind === 'CUTTING_ISSUE') {
+      throw ApiError.badRequest(`${no} is a cutting challan. Only POs and job work can share a pass.`, {
+        field: 'alsoLinkedDocNos',
+      });
+    }
+    if (!D(ref.expectedQty).greaterThan(0)) {
+      throw ApiError.badRequest(`${no} has nothing outstanding - its whole quantity has already been received.`, {
+        field: 'alsoLinkedDocNos',
+      });
+    }
+    extras.push({ no, ref });
+  }
 
   // The same quantity rule create() applies: the document decides, and a
   // checker may narrow it to part of the delivery but never widen it.
@@ -828,29 +910,46 @@ export async function allocate(id, { linkedDocNo, qty, purpose, remarks }, actor
    * the same delivery at once cannot both win - the same guard the approval
    * engine uses, for the same reason.
    */
-  const claimed = await prisma.gatePass.updateMany({
-    where: { id, linkedDocNo: null, deletedAt: null },
-    data: {
-      linkedDocNo: linkedDocNo.trim(),
-      purchaseOrderId: reference.purchaseOrderId,
-      dyeIssueId: reference.dyeIssueId,
-      cuttingIssueId: reference.cuttingIssueId,
-      item: gp.item ?? reference.item,
-      // The vendor the gate named stands: it is what was actually observed.
-      // The document's party fills the gap only where the gate left one.
-      vendorId: gp.vendorId ?? reference.vendorId,
-      partyName: gp.partyName && gp.partyName !== 'Unnamed party'
-        ? gp.partyName
-        : (reference.partyName ?? gp.partyName),
-      qty: allocatedQty,
-      uom: gp.uom ?? reference.uom,
-      purpose: chosenPurpose,
-      allocatedAt: new Date(),
-      allocatedById: actor.userId ?? null,
-      allocatedByName: actor.fullName ?? null,
-      ...(remarks !== undefined ? { remarks } : {}),
-      updatedById: actor.userId ?? null,
-    },
+  const claimed = await prisma.$transaction(async (tx) => {
+    const won = await tx.gatePass.updateMany({
+      where: { id, linkedDocNo: null, deletedAt: null },
+      data: {
+        linkedDocNo: linkedDocNo.trim(),
+        purchaseOrderId: reference.purchaseOrderId,
+        dyeIssueId: reference.dyeIssueId,
+        cuttingIssueId: reference.cuttingIssueId,
+        item: gp.item ?? reference.item,
+        // The vendor the gate named stands: it is what was actually observed.
+        // The document's party fills the gap only where the gate left one.
+        vendorId: gp.vendorId ?? reference.vendorId,
+        partyName: gp.partyName && gp.partyName !== 'Unnamed party'
+          ? gp.partyName
+          : (reference.partyName ?? gp.partyName),
+        qty: allocatedQty,
+        uom: gp.uom ?? reference.uom,
+        purpose: chosenPurpose,
+        allocatedAt: new Date(),
+        allocatedById: actor.userId ?? null,
+        allocatedByName: actor.fullName ?? null,
+        ...(remarks !== undefined ? { remarks } : {}),
+        updatedById: actor.userId ?? null,
+      },
+    });
+    if (won.count > 0 && extras.length > 0) {
+      await tx.gatePassLine.createMany({
+        data: extras.map(({ no, ref }, i) => ({
+          gatePassId: id,
+          lineNo: i + 2,
+          linkedDocNo: no,
+          purchaseOrderId: ref.purchaseOrderId,
+          dyeIssueId: ref.dyeIssueId,
+          item: ref.item,
+          qty: D(ref.expectedQty),
+          uom: ref.uom,
+        })),
+      });
+    }
+    return won;
   });
 
   if (claimed.count === 0) {
@@ -861,12 +960,65 @@ export async function allocate(id, { linkedDocNo, qty, purpose, remarks }, actor
     );
   }
 
+  // The PO lines on the pass go into stock now.
+  const poLines = [{ no: linkedDocNo.trim(), ref: reference, qty: allocatedQty }, ...extras.map((x) => ({ ...x, qty: D(x.ref.expectedQty) }))]
+    .filter((l) => l.ref.kind === 'PURCHASE_ORDER');
+  let receipt = null;
+  if (gp.type === 'INWARD' && poLines.length > 0) {
+    const said = new Map(received.map((r) => [r.linkedDocNo.trim(), r]));
+    try {
+      receipt = await grnService.createDocument(
+        {
+          billNo: gp.gatePassNo,
+          grnDate: gp.gatePassDate.toISOString().slice(0, 10),
+          gatePassId: id,
+          acknowledgeToleranceBreach,
+          lines: poLines.map((l) => ({
+            purchaseOrderId: l.ref.purchaseOrderId,
+            receivingQty: String(said.get(l.no)?.qty ?? l.qty.toFixed(4)),
+            ...(said.get(l.no)?.rolls?.length ? { rolls: said.get(l.no).rolls } : {}),
+          })),
+        },
+        actor,
+      );
+    } catch (err) {
+      // Back to unallocated, exactly as it was found.
+      await prisma.$transaction([
+        prisma.gatePassLine.deleteMany({ where: { gatePassId: id } }),
+        prisma.gatePass.update({
+          where: { id },
+          data: {
+            linkedDocNo: gp.linkedDocNo,
+            purchaseOrderId: gp.purchaseOrderId,
+            dyeIssueId: gp.dyeIssueId,
+            cuttingIssueId: gp.cuttingIssueId,
+            item: gp.item,
+            vendorId: gp.vendorId,
+            partyName: gp.partyName,
+            qty: gp.qty,
+            uom: gp.uom,
+            purpose: gp.purpose,
+            allocatedAt: gp.allocatedAt,
+            allocatedById: gp.allocatedById,
+            allocatedByName: gp.allocatedByName,
+            remarks: gp.remarks,
+            updatedById: actor.userId ?? null,
+          },
+        }),
+      ]);
+      throw err;
+    }
+  }
+
   const updated = await prisma.gatePass.findUnique({ where: { id }, include: LIST_INCLUDE });
-  return project(updated);
+  return { ...project(updated), receipt: receipt ? { id: receipt.id, grnNo: receipt.grnNo } : null };
 }
 
-export async function clear(id, { receivedQty, remarks }, actor) {
-  const gp = await prisma.gatePass.findFirst({ where: { id, deletedAt: null } });
+export async function clear(id, { receivedQty, lines = [], remarks }, actor) {
+  const gp = await prisma.gatePass.findFirst({
+    where: { id, deletedAt: null },
+    include: { extraLines: { orderBy: { lineNo: 'asc' } } },
+  });
   if (!gp) throw ApiError.notFound('Gate pass');
 
   /*
@@ -904,19 +1056,39 @@ export async function clear(id, { receivedQty, remarks }, actor) {
 
   const variationPct = calculateVariation(gp.qty, received);
 
-  const updated = await prisma.gatePass.update({
-    where: { id },
-    data: {
-      receivedQty: received,
-      variationPct,
-      status: 'CLEARED',
-      clearedAt: new Date(),
-      clearedById: actor.userId,
-      clearedByName: actor.fullName,
-      remarks: remarks ?? gp.remarks,
-      updatedById: actor.userId,
-    },
-    include: LIST_INCLUDE,
+  // Every further line is counted too: a pass is cleared for the whole lorry.
+  const counted = new Map(lines.map((l) => [l.lineNo, D(l.receivedQty)]));
+  for (const line of gp.extraLines) {
+    const got = counted.get(line.lineNo);
+    if (!got || got.isNegative()) {
+      throw ApiError.badRequest(`Enter the quantity counted for line ${line.lineNo} (${line.item}).`, {
+        field: `lines.${line.lineNo}.receivedQty`,
+      });
+    }
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    for (const line of gp.extraLines) {
+      const got = counted.get(line.lineNo);
+      await tx.gatePassLine.update({
+        where: { id: line.id },
+        data: { receivedQty: got, variationPct: calculateVariation(line.qty, got) },
+      });
+    }
+    return tx.gatePass.update({
+      where: { id },
+      data: {
+        receivedQty: received,
+        variationPct,
+        status: 'CLEARED',
+        clearedAt: new Date(),
+        clearedById: actor.userId,
+        clearedByName: actor.fullName,
+        remarks: remarks ?? gp.remarks,
+        updatedById: actor.userId,
+      },
+      include: LIST_INCLUDE,
+    });
   });
 
   return project(updated);
@@ -1083,6 +1255,11 @@ export async function printView(id) {
       variationPctDisplay: variation.mul(100).toDecimalPlaces(2).toFixed(2),
       purpose: gp.purpose,
     },
+    lines: linesOf(gp).map((l) => ({
+      ...l,
+      qty: D(l.qty).toFixed(4),
+      receivedQty: l.receivedQty === null ? null : D(l.receivedQty).toFixed(4),
+    })),
     authorisation: {
       authorisedBy: gp.authorisedBy,
       employee: gp.authorisedEmployee
@@ -1108,7 +1285,7 @@ export async function options({ purchaseOrderId, type, clearedOnly, withoutGrn }
   const rows = await prisma.gatePass.findMany({
     where: {
       deletedAt: null,
-      ...(purchaseOrderId ? { purchaseOrderId } : {}),
+      ...(purchaseOrderId ? onAnyLine('purchaseOrderId', purchaseOrderId) : {}),
       ...(type ? { type } : {}),
       ...(clearedOnly ? { status: 'CLEARED' } : {}),
       ...(withoutGrn ? { grns: { none: { deletedAt: null } } } : {}),

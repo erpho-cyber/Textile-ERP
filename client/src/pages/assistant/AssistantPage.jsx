@@ -213,7 +213,6 @@ function SourceLink({ source }) {
     );
   }
   if (source.kind === 'report') return <Link className="ask-source-link" to={`/reports?report=${source.reportKey}`}>Open report</Link>;
-  if (source.kind === 'cost-sheets') return <Link className="ask-source-link" to="/cost-sheets">Open cost sheets</Link>;
   return null;
 }
 

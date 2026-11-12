@@ -75,6 +75,8 @@ export default function Users() {
 
   const [allRoles, setAllRoles] = useState([]);
   const [employeeOptions, setEmployeeOptions] = useState([]);
+  // Narrows the employee list; not saved - the department is the employee's.
+  const [empDept, setEmpDept] = useState('');
   const [editing, setEditing] = useState(null); // 'new' | record
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [managingRoles, setManagingRoles] = useState(null);
@@ -91,7 +93,9 @@ export default function Users() {
 
   const isNew = editing === 'new';
   const form = useForm({ resolver: zodResolver(isNew ? createSchema : editSchema) });
-  const { register, handleSubmit, reset, setError, watch, formState } = form;
+  const { register, handleSubmit, reset, setError, setValue, watch, formState } = form;
+  const departments = [...new Set(employeeOptions.map((o) => o.department).filter(Boolean))].sort();
+  const deptEmployees = empDept ? employeeOptions.filter((o) => o.department === empDept) : employeeOptions;
 
   useEffect(() => {
     rolesApi.list({ pageSize: 100 }).then((r) => setAllRoles(r.rows)).catch(loadFailed(setAllRoles, 'all roles'));
@@ -102,12 +106,14 @@ export default function Users() {
     setFormError('');
     setSelectedRoles([]);
     reset({ username: '', fullName: '', email: '', password: '', employeeId: '' });
+    setEmpDept('');
     setEditing('new');
   }
 
   function openEdit(row) {
     setFormError('');
     reset({ fullName: row.fullName, email: row.email ?? '', employeeId: row.employee?.id ?? '' });
+    setEmpDept(row.employee?.department ?? '');
     setEditing(row);
   }
 
@@ -330,7 +336,11 @@ export default function Users() {
                         {u.roles.length === 0 && <span className="faint">none</span>}
                       </div>
                     </td>
-                    <td className="muted">{u.employee ? `${u.employee.empId} · ${u.employee.empName}` : '-'}</td>
+                    <td className="muted">
+                      {u.employee
+                        ? `${u.employee.empId} · ${u.employee.empName}${u.employee.department ? ` (${u.employee.department})` : ''}`
+                        : '-'}
+                    </td>
                     <td className="muted nowrap">
                       {u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'never'}
                     </td>
@@ -395,18 +405,37 @@ export default function Users() {
                 <Field label="Email" error={formState.errors.email?.message}>
                   <TextInput type="email" autoComplete="off" error={formState.errors.email} {...register('email')} />
                 </Field>
+                <Field label="Department" htmlFor="u-dept">
+                  <EnumSelect
+                    id="u-dept"
+                    placeholder="All departments"
+                    options={departments}
+                    value={empDept}
+                    onChange={(e) => {
+                      const dept = e.target.value;
+                      setEmpDept(dept);
+                      const linked = employeeOptions.find((o) => o.id === watch('employeeId'));
+                      if (dept && linked && linked.department !== dept) setValue('employeeId', '');
+                    }}
+                  />
+                </Field>
                 <Field
                   label="Linked employee"
                   hint="Links the account to an Employee Master record for checker and issuer columns."
                   error={formState.errors.employeeId?.message}
                 >
                   <RecordSelect
-                    options={employeeOptions}
+                    options={deptEmployees}
                     getValue={(o) => o.id}
                     getLabel={(o) => `${o.empId} · ${o.empName} (${o.department})`}
                     placeholder="Not linked"
                     value={watch('employeeId') ?? ''}
-                    {...register('employeeId')}
+                    {...register('employeeId', {
+                      onChange: (e) => {
+                        const picked = employeeOptions.find((o) => o.id === e.target.value);
+                        if (picked?.department) setEmpDept(picked.department);
+                      },
+                    })}
                   />
                 </Field>
                 {isNew && (

@@ -97,7 +97,7 @@ export const CHECKS = [
   /** C6 - issued = consumed + remainder + wastage, or the posting is refused. */
   ['REMAINDER_RECONCILES', 'Remainder reconciles'],
   /** Only pieces from lots that passed their sample check go to stitching. */
-  ['PIECES_CHECKED', 'Cut pieces checked'],
+  ['PIECES_CHECKED', 'Cut pieces received'],
 ];
 
 /**
@@ -174,6 +174,28 @@ async function derivePanels(client, styleId, bags, typedHandles) {
   };
 }
 
+const FABRIC_ISSUE_SELECT = {
+  id: true,
+  issueNo: true,
+  issueDate: true,
+  purpose: true,
+  fabricQtyIssued: true,
+  uom: true,
+  postedAt: true,
+  status: true,
+  issuedByName: true,
+  /** The cutting contractor the fabric was handed to - printed on the challan. */
+  issuedToName: true,
+  roll: { select: { id: true, rollNo: true, stage: true, isHeld: true, balanceQty: true } },
+};
+
+/** Every fabric issue on a challan, first one first. */
+const fabricIssuesOf = (ci) =>
+  [ci.fabricIssue, ...(ci.extraFabricIssues ?? []).map((l) => l.fabricIssue)].filter(Boolean);
+
+/** "FI-044, FI-045" - the issue numbers, or the rolls, as one line. */
+const joinNos = (issues, pick) => issues.map(pick).filter(Boolean).join(', ') || null;
+
 const INCLUDE = {
   order: {
     select: {
@@ -236,21 +258,10 @@ const INCLUDE = {
       workflowState: true,
     },
   },
-  fabricIssue: {
-    select: {
-      id: true,
-      issueNo: true,
-      issueDate: true,
-      purpose: true,
-      fabricQtyIssued: true,
-      uom: true,
-      postedAt: true,
-      status: true,
-      issuedByName: true,
-      /** The cutting contractor the fabric was handed to - printed on the challan. */
-      issuedToName: true,
-      roll: { select: { id: true, rollNo: true, stage: true, isHeld: true, balanceQty: true } },
-    },
+  fabricIssue: { select: FABRIC_ISSUE_SELECT },
+  extraFabricIssues: {
+    orderBy: { lineNo: 'asc' },
+    select: { lineNo: true, fabricIssue: { select: FABRIC_ISSUE_SELECT } },
   },
   excessApproval: {
     select: {
@@ -300,6 +311,30 @@ const check = (code, passed, message, detail = {}) => ({
   message,
   ...detail,
 });
+
+/**
+ * Every fabric issue the pieces were cut from, first one first, each once.
+ * `fabricIssueIds` when the caller sent the list; the single `fabricIssueId`
+ * every caller before it sends otherwise.
+ */
+export function fabricIssueIdsOf(input) {
+  const ids = input.fabricIssueIds?.length
+    ? input.fabricIssueIds
+    : input.fabricIssueId ? [input.fabricIssueId] : [];
+  return [...new Set(ids.filter(Boolean))];
+}
+
+/**
+ * Checks 6 and 7 over several fabric issues: one result, failing on the first
+ * issue that fails, and otherwise saying what each one passed on.
+ */
+function combineChecks(code, results) {
+  const failed = results.find((r) => !r.passed);
+  if (failed) return failed;
+  return check(code, true, results.map((r) => r.message).join(' '), {
+    perIssue: results,
+  });
+}
 
 /**
  * Runs all nine verifications against a proposed cutting issue.
@@ -467,6 +502,7 @@ export async function verify(input, tx = prisma) {
       planning,
       approval,
       fabricIssue: stockCheck.fabricIssue,
+      fabricIssues: stockCheck.fabricIssues,
       jobWork: processCheck.jobWork,
       excess: quantity.assessment,
       permittedQty: quantity.permittedQty,
@@ -477,13 +513,11 @@ export async function verify(input, tx = prisma) {
 }
 
 /**
- * Check 11. ONLY CHECKED PIECES GO TO STITCHING.
+ * Check 11. ONLY RECEIVED PIECES GO TO STITCHING.
  *
- * Every lot the cutting master hands over is sample-checked on its Cut Pieces
- * Receipt. What may be issued is the pieces from PASSED lots, less the
- * defective pieces pulled out of them, less what earlier challans already
- * sent. A lot still waiting for its check, or one that failed it, contributes
- * nothing - a hole found at the stitching machine has already cost a bag.
+ * What may be issued is the good pieces counted in on Cut Pieces Receipts,
+ * less any defective pieces pulled out of them, less what earlier challans
+ * already sent.
  *
  * Like check 10, a challan that has not stated its pieces yet has not reached
  * this check rather than failing it.
@@ -495,31 +529,15 @@ async function verifyPiecesChecked(tx, { order, input, cutting }) {
 
   const position = await piecesPosition(tx, { orderId: order.id, excludeIssueId: input.excludeId });
   const ready = D(position.pcsReadyToIssue);
-  const waiting = [
-    position.lotsPendingCheck > 0
-      ? `${D(position.pcsPendingCheck).toFixed(0)} pcs in ${position.lotsPendingCheck} lot(s) waiting for a sample check`
-      : null,
-    position.lotsFailedCheck > 0
-      ? `${D(position.pcsFailedCheck).toFixed(0)} pcs in ${position.lotsFailedCheck} lot(s) that failed and must be sorted and re-checked`
-      : null,
-  ].filter(Boolean);
   const detail = {
     pcsReadyToIssue: ready.toFixed(4),
-    pcsPendingCheck: position.pcsPendingCheck,
-    pcsFailedCheck: position.pcsFailedCheck,
     cuttingNow: cutting.toFixed(4),
   };
 
   if (cutting.lte(0)) {
     return {
       position,
-      result: check(
-        'PIECES_CHECKED',
-        true,
-        `${ready.toFixed(0)} checked pieces are ready for stitching.` +
-          (waiting.length ? ` Not yet ready: ${waiting.join('; ')}.` : ''),
-        detail,
-      ),
+      result: check('PIECES_CHECKED', true, `${ready.toFixed(0)} cut pieces are ready for stitching.`, detail),
     };
   }
 
@@ -530,12 +548,9 @@ async function verifyPiecesChecked(tx, { order, input, cutting }) {
       'PIECES_CHECKED',
       ok,
       ok
-        ? `${cutting.toFixed(0)} of the ${ready.toFixed(0)} checked pieces ready for stitching.`
-        : `Only ${ready.lessThan(0) ? 0 : ready.toFixed(0)} checked pieces are ready for stitching; ` +
-            `${cutting.toFixed(0)} cannot be issued.` +
-            (waiting.length
-              ? ` Not yet ready: ${waiting.join('; ')}.`
-              : ' Receive and check the cut pieces on a Cut Pieces Receipt first.'),
+        ? `${cutting.toFixed(0)} of the ${ready.toFixed(0)} cut pieces ready for stitching.`
+        : `Only ${ready.lessThan(0) ? 0 : ready.toFixed(0)} cut pieces are ready for stitching; ` +
+            `${cutting.toFixed(0)} cannot be issued. Receive the cut pieces on a Cut Pieces Receipt first.`,
       { ...detail, field: 'cuttingPcsIssued' },
     ),
   };
@@ -613,7 +628,18 @@ function verifyRemainder(input) {
  * stage is what says so.
  */
 async function verifyFabricProcess(tx, input) {
-  if (!input.fabricIssueId) {
+  const ids = fabricIssueIdsOf(input);
+  if (ids.length <= 1) return verifyFabricProcessOf(tx, ids[0]);
+  const each = [];
+  for (const id of ids) each.push(await verifyFabricProcessOf(tx, id));
+  return {
+    jobWork: each.flatMap((c) => c.jobWork ?? []),
+    result: combineChecks('FABRIC_PROCESS_COMPLETE', each.map((c) => c.result)),
+  };
+}
+
+async function verifyFabricProcessOf(tx, fabricIssueId) {
+  if (!fabricIssueId) {
     // Not every cutting issue names its fabric issue - the workbook's own
     // samples do not always - so this is reported rather than failed. Check 7
     // is where the absence actually bites.
@@ -629,7 +655,7 @@ async function verifyFabricProcess(tx, input) {
   }
 
   const fabricIssue = await tx.fabricIssue.findFirst({
-    where: { id: input.fabricIssueId, deletedAt: null },
+    where: { id: fabricIssueId, deletedAt: null },
     include: {
       roll: { select: { id: true, rollNo: true, stage: true, isHeld: true } },
       dyeIssues: {
@@ -798,7 +824,22 @@ async function verifyFabricProcess(tx, input) {
  * this order.
  */
 async function verifyStock(tx, input, cutting) {
-  if (!input.fabricIssueId) {
+  const ids = fabricIssueIdsOf(input);
+  if (ids.length <= 1) {
+    const one = await verifyStockOf(tx, ids[0], input, cutting);
+    return { ...one, fabricIssues: one.fabricIssue ? [one.fabricIssue] : [] };
+  }
+  const each = [];
+  for (const id of ids) each.push(await verifyStockOf(tx, id, input, cutting));
+  return {
+    fabricIssue: each[0].fabricIssue,
+    fabricIssues: each.map((c) => c.fabricIssue).filter(Boolean),
+    result: combineChecks('STOCK_AVAILABLE', each.map((c) => c.result)),
+  };
+}
+
+async function verifyStockOf(tx, fabricIssueId, input, cutting) {
+  if (!fabricIssueId) {
     return {
       fabricIssue: null,
       result: check(
@@ -812,7 +853,7 @@ async function verifyStock(tx, input, cutting) {
   }
 
   const fabricIssue = await tx.fabricIssue.findFirst({
-    where: { id: input.fabricIssueId, deletedAt: null },
+    where: { id: fabricIssueId, deletedAt: null },
     include: { roll: { select: { id: true, rollNo: true, balanceQty: true, uom: true } } },
   });
 
@@ -851,7 +892,11 @@ async function verifyStock(tx, input, cutting) {
   // them they cannot cut more than was issued.
   const claimed = await tx.cuttingIssue.aggregate({
     where: {
-      fabricIssueId: fabricIssue.id,
+      // As the first issue or a further one.
+      OR: [
+        { fabricIssueId: fabricIssue.id },
+        { extraFabricIssues: { some: { fabricIssueId: fabricIssue.id } } },
+      ],
       deletedAt: null,
       status: { not: 'CANCELLED' },
       ...(input.excludeId ? { id: { not: input.excludeId } } : {}),
@@ -1074,9 +1119,12 @@ export async function getById(id) {
   if (!ci) throw ApiError.notFound('Cutting issue');
 
   const workflow = await engine.statusOf('CUTTING_ISSUE', id);
+  const fabricIssues = fabricIssuesOf(ci);
+  const fabricIssueNo = joinNos(fabricIssues, (f) => f.issueNo);
 
   return {
     ...project(ci),
+    fabricIssues,
     workflow,
     /** The chain this challan sits at the end of - the whole pipeline. */
     traceability: {
@@ -1084,7 +1132,7 @@ export async function getById(id) {
         ci.order?.orderNo,
         ci.planning?.planNo,
         ci.planApproval?.approvalNo,
-        ci.fabricIssue?.issueNo,
+        fabricIssueNo,
         ci.challanNo,
       ]
         .filter(Boolean)
@@ -1095,8 +1143,8 @@ export async function getById(id) {
       planNo: ci.planning?.planNo ?? null,
       approvalNo: ci.planApproval?.approvalNo ?? null,
       approvalVersion: ci.planApproval?.round ?? null,
-      fabricIssueNo: ci.fabricIssue?.issueNo ?? null,
-      rollNo: ci.fabricIssue?.roll?.rollNo ?? null,
+      fabricIssueNo,
+      rollNo: joinNos(fabricIssues, (f) => f.roll?.rollNo),
     },
     editable: {
       canEdit: !ci.isLocked,
@@ -1156,7 +1204,7 @@ export async function create(input, actorId) {
     });
     if (clash) throw ApiError.conflict('This challan number already exists', { field: 'challanNo' });
 
-    return tx.cuttingIssue.create({
+    const created = await tx.cuttingIssue.create({
       data: {
         challanNo,
         issueDate: input.issueDate ? new Date(input.issueDate) : new Date(),
@@ -1185,13 +1233,15 @@ export async function create(input, actorId) {
         remarks: input.remarks ?? null,
         planningId: input.planningId ?? planning?.id ?? null,
         planApprovalId: input.planApprovalId ?? approval?.id ?? null,
-        fabricIssueId: input.fabricIssueId ?? null,
+        fabricIssueId: fabricIssueIdsOf(input)[0] ?? null,
         excessApprovalId: input.excessApprovalId ?? null,
         createdById: actorId,
         updatedById: actorId,
       },
       include: LIST_INCLUDE,
     });
+    await writeExtraFabricIssues(tx, created.id, fabricIssueIdsOf(input));
+    return created;
   });
 
   await engine.record(prisma, {
@@ -1227,52 +1277,77 @@ export async function update(id, input, actorId) {
         )
       : {};
 
-  const ci = await prisma.cuttingIssue.update({
-    where: { id },
-    data: {
-      ...(input.issueDate !== undefined ? { issueDate: new Date(input.issueDate) } : {}),
-      ...(input.orderId !== undefined ? { orderId: input.orderId } : {}),
-      ...(input.styleId !== undefined ? { styleId: input.styleId } : {}),
-      ...(input.plannedCutting !== undefined
-        ? { plannedCutting: D(input.plannedCutting) }
-        : {}),
-      ...(input.firmName !== undefined ? { firmName: input.firmName ?? '' } : {}),
-      ...(input.unitWiseCuttingPcsToBeIssued !== undefined
-        ? { unitWiseCuttingPcsToBeIssued: D(input.unitWiseCuttingPcsToBeIssued) }
-        : {}),
-      ...(input.cuttingPcsIssued !== undefined
-        ? { cuttingPcsIssued: D(input.cuttingPcsIssued) }
-        : {}),
-      ...(input.cuttingPcsDamaged !== undefined
-        ? { cuttingPcsDamaged: D(input.cuttingPcsDamaged) }
-        : {}),
-      ...panels,
-      // C6 - the fabric equation. Individually settable so a supervisor can
-      // fill the four boxes as the count comes in; the balance is enforced at
-      // posting, and by cutting_issues_remainder_reconciles at every write.
-      ...(input.issuedQty !== undefined ? { issuedQty: D(input.issuedQty) } : {}),
-      ...(input.consumedQty !== undefined ? { consumedQty: D(input.consumedQty) } : {}),
-      ...(input.remainderQty !== undefined ? { remainderQty: D(input.remainderQty) } : {}),
-      ...(input.remnantQty !== undefined ? { remnantQty: D(input.remnantQty) } : {}),
-      ...(input.wastageQty !== undefined ? { wastageQty: D(input.wastageQty) } : {}),
-      ...(input.fabricDamageQty !== undefined
-        ? { fabricDamageQty: D(input.fabricDamageQty) }
-        : {}),
-      ...(input.fabricUom !== undefined ? { fabricUom: input.fabricUom } : {}),
-      ...(input.containerNo !== undefined ? { containerNo: input.containerNo } : {}),
-      ...(input.remarks !== undefined ? { remarks: input.remarks } : {}),
-      ...(input.planningId !== undefined ? { planningId: input.planningId } : {}),
-      ...(input.planApprovalId !== undefined ? { planApprovalId: input.planApprovalId } : {}),
-      ...(input.fabricIssueId !== undefined ? { fabricIssueId: input.fabricIssueId } : {}),
-      ...(input.excessApprovalId !== undefined
-        ? { excessApprovalId: input.excessApprovalId }
-        : {}),
-      updatedById: actorId,
-    },
-    include: LIST_INCLUDE,
+  // The list, when sent, replaces the challan's fabric issues outright.
+  const fabricIds = input.fabricIssueIds !== undefined ? fabricIssueIdsOf(input) : null;
+
+  const ci = await prisma.$transaction(async (tx) => {
+    if (fabricIds) await writeExtraFabricIssues(tx, id, fabricIds);
+    return tx.cuttingIssue.update({
+      where: { id },
+      data: {
+        ...(input.issueDate !== undefined ? { issueDate: new Date(input.issueDate) } : {}),
+        ...(input.orderId !== undefined ? { orderId: input.orderId } : {}),
+        ...(input.styleId !== undefined ? { styleId: input.styleId } : {}),
+        ...(input.plannedCutting !== undefined
+          ? { plannedCutting: D(input.plannedCutting) }
+          : {}),
+        ...(input.firmName !== undefined ? { firmName: input.firmName ?? '' } : {}),
+        ...(input.unitWiseCuttingPcsToBeIssued !== undefined
+          ? { unitWiseCuttingPcsToBeIssued: D(input.unitWiseCuttingPcsToBeIssued) }
+          : {}),
+        ...(input.cuttingPcsIssued !== undefined
+          ? { cuttingPcsIssued: D(input.cuttingPcsIssued) }
+          : {}),
+        ...(input.cuttingPcsDamaged !== undefined
+          ? { cuttingPcsDamaged: D(input.cuttingPcsDamaged) }
+          : {}),
+        ...panels,
+        // C6 - the fabric equation. Individually settable so a supervisor can
+        // fill the four boxes as the count comes in; the balance is enforced at
+        // posting, and by cutting_issues_remainder_reconciles at every write.
+        ...(input.issuedQty !== undefined ? { issuedQty: D(input.issuedQty) } : {}),
+        ...(input.consumedQty !== undefined ? { consumedQty: D(input.consumedQty) } : {}),
+        ...(input.remainderQty !== undefined ? { remainderQty: D(input.remainderQty) } : {}),
+        ...(input.remnantQty !== undefined ? { remnantQty: D(input.remnantQty) } : {}),
+        ...(input.wastageQty !== undefined ? { wastageQty: D(input.wastageQty) } : {}),
+        ...(input.fabricDamageQty !== undefined
+          ? { fabricDamageQty: D(input.fabricDamageQty) }
+          : {}),
+        ...(input.fabricUom !== undefined ? { fabricUom: input.fabricUom } : {}),
+        ...(input.containerNo !== undefined ? { containerNo: input.containerNo } : {}),
+        ...(input.remarks !== undefined ? { remarks: input.remarks } : {}),
+        ...(input.planningId !== undefined ? { planningId: input.planningId } : {}),
+        ...(input.planApprovalId !== undefined ? { planApprovalId: input.planApprovalId } : {}),
+        ...(fabricIds
+          ? { fabricIssueId: fabricIds[0] ?? null }
+          : input.fabricIssueId !== undefined ? { fabricIssueId: input.fabricIssueId } : {}),
+        ...(input.excessApprovalId !== undefined
+          ? { excessApprovalId: input.excessApprovalId }
+          : {}),
+        updatedById: actorId,
+      },
+      include: { ...LIST_INCLUDE, extraFabricIssues: { orderBy: { lineNo: 'asc' } } },
+    });
   });
 
-  return { ...project(ci), verification: await verify({ ...ci, excludeId: id }) };
+  return {
+    ...project(ci),
+    verification: await verify({ ...ci, fabricIssueIds: fabricIssueIdsOnRow(ci), excludeId: id }),
+  };
+}
+
+/** A saved challan's fabric issues, as `verify()` takes them. */
+const fabricIssueIdsOnRow = (ci) =>
+  [ci.fabricIssueId, ...(ci.extraFabricIssues ?? []).map((l) => l.fabricIssueId)].filter(Boolean);
+
+/** The second fabric issue onwards, replacing whatever the challan had. */
+async function writeExtraFabricIssues(tx, cuttingIssueId, ids) {
+  await tx.cuttingIssueFabricIssue.deleteMany({ where: { cuttingIssueId } });
+  if (ids.length > 1) {
+    await tx.cuttingIssueFabricIssue.createMany({
+      data: ids.slice(1).map((fabricIssueId, i) => ({ cuttingIssueId, lineNo: i + 2, fabricIssueId })),
+    });
+  }
 }
 
 /**
@@ -1301,7 +1376,10 @@ export async function update(id, input, actorId) {
 export async function post(id, input, actor) {
   const existing = await prisma.cuttingIssue.findFirst({
     where: { id, deletedAt: null },
-    include: { order: { select: { orderNo: true } } },
+    include: {
+      order: { select: { orderNo: true } },
+      extraFabricIssues: { orderBy: { lineNo: 'asc' } },
+    },
   });
   if (!existing) throw ApiError.notFound('Cutting issue');
 
@@ -1339,7 +1417,7 @@ export async function post(id, input, actor) {
         styleId: existing.styleId,
         planningId: existing.planningId,
         planApprovalId: existing.planApprovalId,
-        fabricIssueId: existing.fabricIssueId,
+        fabricIssueIds: fabricIssueIdsOnRow(existing),
         // C6 - the fabric equation is checked against the stored figures, on
         // the transaction, immediately before the ledger is written.
         issuedQty: existing.issuedQty,
@@ -1585,7 +1663,7 @@ function assertUnlocked(ci, what) {
  */
 export async function preview(input) {
   const verification = await verify(input);
-  const { order, planning, approval, fabricIssue, excess: assessment } = verification.resolved;
+  const { order, planning, approval, fabricIssues, excess: assessment } = verification.resolved;
 
   return {
     verification: verification.checks,
@@ -1605,8 +1683,8 @@ export async function preview(input) {
       approvalNo: approval?.approvalNo ?? null,
       approvalVersion: approval?.round ?? null,
       approvalStatus: approval?.approvalStatus ?? null,
-      fabricIssueNo: fabricIssue?.issueNo ?? null,
-      rollNo: fabricIssue?.roll?.rollNo ?? null,
+      fabricIssueNo: joinNos(fabricIssues, (f) => f.issueNo),
+      rollNo: joinNos(fabricIssues, (f) => f.roll?.rollNo),
     },
     /** The excess picture, with every figure the brief asks to be identified. */
     excess: assessment,
@@ -1633,7 +1711,7 @@ export async function printView(id) {
     postedByName: ci.postedByName,
     /** Who issued the cut pieces to the unit, and the contractor who cut them. */
     issuedBy: ci.postedByName ?? null,
-    contractor: ci.fabricIssue?.issuedToName ?? null,
+    contractor: joinNos([...new Set(fabricIssuesOf(ci).map((f) => f.issuedToName))], (n) => n),
     printable: Boolean(ci.postedAt),
     printWarning: ci.postedAt
       ? null
@@ -1692,13 +1770,13 @@ export async function printView(id) {
       approvalNo: ci.planApproval?.approvalNo ?? null,
       approvalVersion: ci.planApproval?.round ?? null,
       approvedByName: ci.planApproval?.approvedByName ?? null,
-      fabricIssueNo: ci.fabricIssue?.issueNo ?? null,
-      rollNo: ci.fabricIssue?.roll?.rollNo ?? null,
+      fabricIssueNo: joinNos(fabricIssuesOf(ci), (f) => f.issueNo),
+      rollNo: joinNos(fabricIssuesOf(ci), (f) => f.roll?.rollNo),
       chain: [
         ci.order?.orderNo,
         ci.planning?.planNo,
         ci.planApproval?.approvalNo,
-        ci.fabricIssue?.issueNo,
+        joinNos(fabricIssuesOf(ci), (f) => f.issueNo),
         ci.challanNo,
       ]
         .filter(Boolean)

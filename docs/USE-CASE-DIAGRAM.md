@@ -76,9 +76,9 @@ access path that does not exist.
          │                  │   └──────────────────────────────────────────┘     │
          │                  │   ┌──────────────────────────────────────────┐     │
          └──────────────────┼──▶│  THE CUTTING FLOOR                       │     │
-                            │   │   Issue fabric against a challan line    │◀────┼──┐
-   ┌────────────┐           │   │   Raise a cutting challan                │     │  │
-   │  Cutting   ├───────────┼──▶│   Post a cutting issue  (the last act)   │     │  │
+                            │   │   Issue fabric to the cutting floor      │◀────┼──┐
+   ┌────────────┐           │   │   Count in cut pieces (takes cloth off)  │     │  │
+   │  Cutting   ├───────────┼──▶│   Post a cutting issue  (to stitching)   │     │  │
    │ Supervisor │           │   └──────────────────────────────────────────┘     │  │
    └────────────┘           │   ┌──────────────────────────────────────────┐     │  │
                             │   │  Record a fabric scrutiny report         │     │  │
@@ -160,8 +160,11 @@ Two constraints the diagram cannot draw, both enforced in code:
   Issue fabric           ──«include»──▶ Post the stock ledger OUT
                          ──«extend»───▶ Transfer to a vendor location
                                         (only when it goes to a job worker)
-                         ──«extend»───▶ Consume a cutting challan line
+                         ──«extend»───▶ Transfer to the cutting floor
                                         (only when it goes to cutting)
+
+  Count in cut pieces    ──«extend»───▶ Post the fabric ledger legs
+                                        (only when a roll is entered)
 
   Receive a job work     ──«include»──▶ Compute shrinkage against the rule
   return                 ──«extend»───▶ Demand a fabric scrutiny
@@ -235,11 +238,11 @@ Three rows earn a note:
   store keeper needs to know the limit being applied to them — and only Head
   Office and Admin can change one.
 - **Cutting issue is the one place an operational role holds APPROVE.** Posting
-  a challan is guarded by `CUTTING_ISSUE.APPROVE` rather than `EDIT`, because it
-  is the point of no return in the whole application and deserves the authority
-  of an approval. The supervisor who cuts the cloth is the one who posts it.
-- **Cutting challan is raised on the floor and authorised above it.** The Store
-  Manager creates and edits; only the Director
+  a challan is guarded by `CUTTING_ISSUE.APPROVE` rather than `EDIT`, because
+  it locks the document permanently and deserves the authority of an approval.
+- **Cutting challan is no longer raised and has no screen.** Its API and
+  permissions remain for old records. Through that API, the Store Manager
+  creates and edits; only the Director
   approves, like every other authorisation in the system. `assertNotSelfApproval`
   refuses a raiser who tries to approve their own in any case.
 
@@ -302,10 +305,10 @@ The five that carry the most rule, in the usual form.
 | | |
 |---|---|
 | **Primary actor** | Store & Cutting Manager (`CUTTING_ISSUE.APPROVE`) |
-| **Preconditions** | An approved plan version, an approved cutting challan, and a posted fabric issue against its line |
-| **Main flow** | Ten verifications run — all of them, every time, none short-circuiting — then the ledger is posted and the document locked |
-| **Rules** | `issued = consumed + remainder + wastage`, with wastage typed rather than inferred. OUT covers the full issued quantity; the remainder returns IN on the same roll |
-| **Guarantee** | Nothing is cut that the order, the plan, the approval, the process and the stock do not all agree on — because there is nothing after this to correct it with |
+| **Preconditions** | An approved plan version, a posted fabric issue for the order, and good pieces counted in on a Cut Pieces Receipt |
+| **Main flow** | Eleven verifications run — all of them, every time, none short-circuiting — then the pieces go to the stitching unit and the document locks |
+| **Rules** | Never more than the good pieces received, less defective pieces and what earlier challans sent. The challan moves no cloth: fabric comes off the cutting floor on the Cut Pieces Receipt |
+| **Guarantee** | No pieces reach stitching unless the order, the plan, the approval, the fabric process, the fabric issue and the pieces received all agree |
 
 ### UC-06 · Record an inline QC check, and act on its defects
 

@@ -871,7 +871,8 @@ export async function options({ orderId, vendorId, approvedOnly } = {}) {
       ...(vendorId ? { vendorId } : {}),
       ...(approvedOnly ? { authorisationStatus: 'APPROVED' } : {}),
     },
-    orderBy: { quotationDate: 'desc' },
+    // Cheapest first, so the buyer reads the competing rates in order.
+    orderBy: [{ rateQuoted: 'asc' }, { quotationNo: 'asc' }],
     take: OPTIONS_LIMIT,
     select: {
       id: true,

@@ -294,7 +294,7 @@ describe('Inline QC', { skip }, () => {
     for (const h of ['Date', 'Check Type', 'Order No', 'Unit', 'Tailor Name', 'Style No', 'Operation', 'Size', 'Pcs Checked', 'Pcs Rejected', 'Defects Found', 'Inform To']) {
       assert.ok(header.split(',').includes(h), `${h} in ${header}`);
     }
-    assert.match(String(csv.body), /Handle Size; Slanted Label/);
+    assert.match(String(csv.body), /Handle Size 3; Slanted Label 2/);
 
     const anil = await call('GET', `/api/exports/inline-qc/csv?orderId=${opt.orderId}`, { as: 'anil' });
     assert.ok(!String(anil.body).includes(UNIT2), 'Unit 1\'s file carries no Unit 2 rows');

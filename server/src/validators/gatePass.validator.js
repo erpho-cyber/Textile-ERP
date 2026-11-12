@@ -14,6 +14,7 @@
 
 import { z } from 'zod';
 import { decimal, isoDate, listQuery, optionalText, uuid } from './common.validator.js';
+import { rollLine } from './grn.validator.js';
 
 
 /**
@@ -198,6 +199,12 @@ export const updateGatePassSchema = gatePassBody.partial().omit({ status: true }
  */
 export const clearGatePassSchema = z.object({
   receivedQty: decimal('Received quantity', { min: 0 }),
+  /// What was counted on each further line of the delivery. receivedQty above
+  /// is line 1.
+  lines: z
+    .array(z.object({ lineNo: z.number().int().min(2), receivedQty: decimal('Received quantity', { min: 0 }) }))
+    .max(50)
+    .optional(),
   remarks: optionalText(2000),
 });
 
@@ -240,7 +247,25 @@ export const gatePassOptionsQuery = z.object({
  */
 export const allocateGatePassSchema = z.object({
   linkedDocNo: z.string().trim().min(1, 'Name the document this delivery answers').max(40),
+  /// One lorry often brings several lines of one PO - fabric, handles and
+  /// buttons. Each further document named here becomes another line of this
+  /// same pass, and one GRN later receives them all.
+  alsoLinkedDocNos: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
   qty: decimal('Quantity', { min: 0, allowZero: false }).optional(),
   purpose: purpose.optional(),
   remarks: optionalText(2000),
+  /// What actually came in on each PO line, when it differs from what is
+  /// still due - and the rolls, for fabric. Allocating against a PO puts the
+  /// goods into stock; see gatePass.service allocate().
+  received: z
+    .array(
+      z.object({
+        linkedDocNo: z.string().trim().min(1).max(40),
+        qty: decimal('Received quantity', { min: 0, allowZero: false }),
+        rolls: z.array(rollLine).max(200).optional(),
+      }),
+    )
+    .max(51)
+    .optional(),
+  acknowledgeToleranceBreach: z.boolean().optional(),
 });

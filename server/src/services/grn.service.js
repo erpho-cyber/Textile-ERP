@@ -445,7 +445,10 @@ function assertReceivable(po) {
 /** The gate pass the goods physically entered on, when one is named. */
 async function resolveGatePass(gatePassId, po) {
   if (!gatePassId) return null;
-  const gp = await prisma.gatePass.findFirst({ where: { id: gatePassId, deletedAt: null } });
+  const gp = await prisma.gatePass.findFirst({
+    where: { id: gatePassId, deletedAt: null },
+    include: { extraLines: { select: { purchaseOrderId: true, linkedDocNo: true } } },
+  });
   if (!gp) throw ApiError.badRequest('Gate pass does not exist', { field: 'gatePassId' });
 
   if (gp.type !== 'INWARD') {
@@ -454,9 +457,11 @@ async function resolveGatePass(gatePassId, po) {
       { field: 'gatePassId' },
     );
   }
-  if (gp.purchaseOrderId && gp.purchaseOrderId !== po.id) {
+  // A pass can carry several lines of one delivery; the PO may be any of them.
+  const onPass = [gp, ...gp.extraLines];
+  if (gp.purchaseOrderId && !onPass.some((l) => l.purchaseOrderId === po.id)) {
     throw ApiError.badRequest(
-      `Gate pass ${gp.gatePassNo} was raised against ${gp.linkedDocNo}, not ${po.poId}.`,
+      `Gate pass ${gp.gatePassNo} was raised against ${onPass.map((l) => l.linkedDocNo).join(', ')}, not ${po.poId}.`,
       { field: 'gatePassId' },
     );
   }
@@ -885,15 +890,17 @@ async function createDocumentInternal(input, actor) {
   });
   const lines = input.lines.map((l) => ({ ...common, ...defined(l) }));
 
-  // A gate pass named on the document belongs to the line it was raised
-  // against - or the first line, if it was never allocated to a PO.
+  // A gate pass named on the document belongs to every line it was raised
+  // against - one lorry, several PO lines, one receipt - or the first line,
+  // if it was never allocated to a PO.
   if (input.gatePassId && !lines.some((l) => l.gatePassId)) {
     const gp = await prisma.gatePass.findFirst({
       where: { id: input.gatePassId, deletedAt: null },
-      select: { purchaseOrderId: true },
+      select: { purchaseOrderId: true, extraLines: { select: { purchaseOrderId: true } } },
     });
-    const i = lines.findIndex((l) => l.purchaseOrderId === gp?.purchaseOrderId);
-    lines[i >= 0 ? i : 0].gatePassId = input.gatePassId;
+    const onPass = new Set([gp?.purchaseOrderId, ...(gp?.extraLines ?? []).map((l) => l.purchaseOrderId)].filter(Boolean));
+    const matched = lines.filter((l) => onPass.has(l.purchaseOrderId));
+    for (const l of matched.length ? matched : [lines[0]]) l.gatePassId = input.gatePassId;
   }
 
   const prepared = [];
@@ -1097,7 +1104,7 @@ async function lockAndRefresh(tx, ctx) {
   // The gate pass this receipt clears may have been cleared by the receipt
   // that held the lock before this one.
   const gatePass = ctx.gatePass
-    ? await tx.gatePass.findUnique({ where: { id: ctx.gatePass.id } })
+    ? await tx.gatePass.findUnique({ where: { id: ctx.gatePass.id }, include: { extraLines: true } })
     : null;
 
   return {
@@ -1319,23 +1326,32 @@ async function writeLine(tx, ctx, { header, lineNo }, actor) {
     });
 
     // The gate pass the goods came in on is closed off by the receipt, if the
-    // checker had not already cleared it at the gate.
+    // checker had not already cleared it at the gate. What the pass admitted
+    // is what the receipt booked - on the line of the pass this PO is, and
+    // the pass is cleared once every line of the delivery has been booked.
     if (gatePass && gatePass.status !== 'CLEARED') {
+      const variationOf = (qty) => (D(qty).isZero()
+        ? ZERO
+        : D(qty).minus(receivingQty).div(D(qty)).toDecimalPlaces(6, Prisma.Decimal.ROUND_HALF_UP));
+      const extra = gatePass.purchaseOrderId && gatePass.purchaseOrderId !== po.id
+        ? gatePass.extraLines.find((l) => l.purchaseOrderId === po.id)
+        : null;
+      if (extra) {
+        await tx.gatePassLine.update({
+          where: { id: extra.id },
+          data: { receivedQty: receivingQty, variationPct: variationOf(extra.qty) },
+        });
+      }
+      const lineOneBooked = extra ? gatePass.receivedQty !== null : true;
+      const allBooked = lineOneBooked
+        && gatePass.extraLines.every((l) => l.id === extra?.id || l.receivedQty !== null);
       await tx.gatePass.update({
         where: { id: gatePass.id },
         data: {
-          // What the gate pass admitted is what the receipt booked.
-          receivedQty: receivingQty,
-          variationPct: D(gatePass.qty).isZero()
-            ? ZERO
-            : D(gatePass.qty)
-                .minus(receivingQty)
-                .div(D(gatePass.qty))
-                .toDecimalPlaces(6, Prisma.Decimal.ROUND_HALF_UP),
-          status: 'CLEARED',
-          clearedAt: postedAt,
-          clearedById: actor.userId,
-          clearedByName: actor.fullName,
+          ...(extra ? {} : { receivedQty: receivingQty, variationPct: variationOf(gatePass.qty) }),
+          ...(allBooked
+            ? { status: 'CLEARED', clearedAt: postedAt, clearedById: actor.userId, clearedByName: actor.fullName }
+            : {}),
           updatedById: actor.userId,
         },
       });

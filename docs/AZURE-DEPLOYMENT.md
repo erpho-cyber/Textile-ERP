@@ -92,8 +92,9 @@ is that migration, and it is idempotent, so it is safe on a healthy database.
 
 [server/src/middleware/rateLimit.js](../server/src/middleware/rateLimit.js)
 says so at its head: an in-memory `Map`, dependency-free by design, adequate
-for one API process. It protects login and password-change against brute force
-and spraying.
+for one API process. It throttles failed token refreshes and the assistant.
+Login itself is not rate limited - that lockout was removed at the office's
+request, so the password policy is the only defence against guessing.
 
 Scale the API to *N* instances and the effective ceiling becomes *N* × the
 configured one, because each worker counts its own attempts. That is a

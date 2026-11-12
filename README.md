@@ -9,7 +9,8 @@ Excel-and-paper process captured in `Shekwati Impex formats.xlsx`.
 MASTERS → BUYER ORDER → PLANNING → VENDOR QUOTATION → QUOTATION APPROVAL
        → PURCHASE ORDER → PO APPROVAL → GATE PASS → GRN → INVENTORY
        → FABRIC ISSUE → DYEING → PRINTING → FABRIC SCRUTINY
-       → PLAN APPROVAL → CUTTING ISSUE → STITCHING (+ HOURLY MONITORING,
+       → PLAN APPROVAL → CUT PIECES RECEIPT → CUTTING ISSUE
+       → STITCHING (+ HOURLY MONITORING,
          INLINE QC, optional PRINTING AFTER STITCHING) → IRONING
        → EXTERNAL QC → ALTERATION UNIT / REJECTED REGISTER
        → NEEDLE CHECKING → PACKING → DISPATCH
@@ -214,7 +215,7 @@ those things is **[docs/USE-CASE-DIAGRAM.md](docs/USE-CASE-DIAGRAM.md)**.
     ├── BUSINESS-CONTROLS.md                   the twelve controls, and where each is enforced
     ├── STOCK-VALUATION-POLICY.md              FIFO, and why
     ├── APPLICATION-FLOW.md                    the flow chart: the pipeline, every branch,
-    │                                          the state machine, how stock moves, the ten
+    │                                          the state machine, how stock moves, the eleven
     │                                          gates on a cutting issue
     ├── USE-CASE-DIAGRAM.md                    the actors, what each may do, and the
     │                                          actor x use case matrix derived from the seeder
@@ -547,14 +548,14 @@ excessPct Decimal @default(0) @map("excess_pct") @db.Decimal(9, 6)
 | Dyeing Receipt *(Shekwati4.xlsx)* | `DyeingReceipt` | **Job Work** — the returns |
 | Printing | `Printing` | **Job Work** — the printing process |
 | Fabric Scrutiny Report | `FabricScrutiny` | **Fabric Scrutiny** |
-| Cutting Issue | `CuttingIssue` | **Cutting Issue** — the last screen |
+| Cutting Issue | `CuttingIssue` | **Cutting Issue** |
 | — (not in the workbook) | `ExcessRule`, `ExcessApproval` | **Excess Rules** — every tolerance, as data |
 | — (not in the workbook) | `ApprovalHistory`, `DocumentAmendment` | the trail on every document |
 
 How the application flows, and who drives it:
 - **[docs/APPLICATION-FLOW.md](docs/APPLICATION-FLOW.md)** — the flow chart end to
   end: Masters → Cutting Issue, every branch and what decides it, the approval
-  state machine, how stock moves, and the ten gates on a cutting issue
+  state machine, how stock moves, and the eleven gates on a cutting issue
 - **[docs/USE-CASE-DIAGRAM.md](docs/USE-CASE-DIAGRAM.md)** — the nine actors, the
   use case diagram, «include» / «extend», and an actor × use case matrix derived
   from the seeded role patterns rather than from prose

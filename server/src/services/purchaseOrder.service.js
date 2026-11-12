@@ -642,9 +642,11 @@ async function alreadyOrderedQty_({ orderId, item, subCategory, accessoriesItem,
       ...LIVE_AGAINST_REQUIREMENT,
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
-    select: { orderQty: true },
+    select: { orderQty: true, receivedQty: true, status: true },
   });
-  return rows.reduce((a, r) => a.plus(D(r.orderQty)), ZERO);
+  // A COMPLETED PO is finished: it consumed what arrived, not what it asked
+  // for. A PO closed short therefore frees its shortfall for a re-order.
+  return rows.reduce((a, r) => a.plus(D(r.status === 'COMPLETED' ? r.receivedQty : r.orderQty)), ZERO);
 }
 
 /**
@@ -781,12 +783,12 @@ export async function quantityCeiling({
  * turn up wrong - is a large part of what the approval step is FOR.
  *
  * Each entry is [field, label, appliesTo]. `appliesTo` decides whether the
- * field is required for THIS line: an HSN code is needed on everything, but a
- * GSM and a content only mean anything on fabric.
+ * field is required for THIS line: an address is needed on everything, but a
+ * GSM and a content only mean anything on fabric. The HSN code is optional -
+ * the PO screens no longer ask for it.
  */
 const APPROVAL_REQUIREMENTS = [
   ['address', 'a delivery address', () => true],
-  ['hsnCode', 'an HSN code', () => true],
   ['gsm', 'a GSM', (po) => po.item === 'Fabric'],
   ['content', 'a fabric content', (po) => po.item === 'Fabric'],
   ['colorCode', 'a color', (po) => po.item === 'Fabric'],
@@ -795,9 +797,16 @@ const APPROVAL_REQUIREMENTS = [
   ['subCategory', 'a stationery item', (po) => isStationery(po.item)],
 ];
 
-/** Everything this PO still has to say before a vendor could act on it. */
+/**
+ * Everything this PO still has to say before a vendor could act on it.
+ *
+ * A PO raised before its vendor had an address carries none, and no screen
+ * edits it - so the vendor's address as it stands now counts, and approval
+ * snapshots it onto the PO. Filling it in the Vendor Master is the fix.
+ */
 function missingForApproval(po) {
-  return APPROVAL_REQUIREMENTS.filter(([field, , appliesTo]) => appliesTo(po) && !po[field]).map(
+  const subject = { ...po, address: po.address || po.vendor?.address || null };
+  return APPROVAL_REQUIREMENTS.filter(([field, , appliesTo]) => appliesTo(subject) && !subject[field]).map(
     ([field, label]) => ({ field, label }),
   );
 }
@@ -1098,22 +1107,33 @@ export async function getById(id) {
       orderBy: { actedAt: 'asc' },
     }),
     receiptSummary(id),
-    prisma.gatePass.findMany({
-      where: { purchaseOrderId: id, deletedAt: null },
-      orderBy: { gatePassDate: 'asc' },
-      select: {
-        id: true,
-        gatePassNo: true,
-        gatePassDate: true,
-        type: true,
-        qty: true,
-        receivedQty: true,
-        variationPct: true,
-        uom: true,
-        status: true,
-        purpose: true,
-      },
-    }),
+    prisma.gatePass
+      .findMany({
+        // This PO may be line 1 of a pass or a further line of the same lorry.
+        where: { OR: [{ purchaseOrderId: id }, { extraLines: { some: { purchaseOrderId: id } } }], deletedAt: null },
+        orderBy: { gatePassDate: 'asc' },
+        select: {
+          id: true,
+          gatePassNo: true,
+          gatePassDate: true,
+          type: true,
+          purchaseOrderId: true,
+          qty: true,
+          receivedQty: true,
+          variationPct: true,
+          uom: true,
+          status: true,
+          purpose: true,
+          extraLines: {
+            where: { purchaseOrderId: id },
+            select: { qty: true, receivedQty: true, variationPct: true, uom: true },
+          },
+        },
+      })
+      // The quantities shown are this PO's line, wherever it sits on the pass.
+      .then((rows) => rows.map(({ extraLines, purchaseOrderId, ...gp }) => (
+        purchaseOrderId === id || !extraLines[0] ? gp : { ...gp, ...extraLines[0] }
+      ))),
     // The shared workflow position, so this screen draws the same progress
     // trail as every other approvable document in the system.
     engine.statusOf('PURCHASE_ORDER', id),
@@ -1224,7 +1244,9 @@ async function receiptSummary(purchaseOrderId) {
 /** Counts what has been raised against a PO. */
 async function downstreamUsage(purchaseOrderId) {
   const [gatePasses, grns] = await Promise.all([
-    prisma.gatePass.count({ where: { purchaseOrderId, deletedAt: null } }),
+    prisma.gatePass.count({
+      where: { OR: [{ purchaseOrderId }, { extraLines: { some: { purchaseOrderId } } }], deletedAt: null },
+    }),
     prisma.grn.count({ where: { purchaseOrderId, deletedAt: null } }),
   ]);
   return { gatePasses, grns, total: gatePasses + grns };
@@ -1597,7 +1619,17 @@ export async function getDocument(headerId) {
   for (const g of grns) {
     receiptsByLine.get(g.purchaseOrderId)?.push({ ...g, reversed: Boolean(g.reversedAt) });
   }
-  const lines = header.lines.map((l) => ({ ...project(l), receipts: receiptsByLine.get(l.id) ?? [] }));
+  const lines = header.lines.map((l) => ({
+    ...project(l),
+    receipts: receiptsByLine.get(l.id) ?? [],
+    // What approval would still refuse this line for, so the document can say
+    // so before anybody presses Approve. The header's vendor carries the
+    // address the check falls back to.
+    missingForApproval:
+      l.approvalStatus === 'PENDING' && l.status !== 'CANCELLED'
+        ? missingForApproval({ ...l, vendor: header.vendor })
+        : [],
+  }));
   const live = lines.filter((l) => l.approvalStatus !== 'REJECTED' && l.status !== 'CANCELLED');
   return {
     ...header,
@@ -1632,6 +1664,23 @@ export async function approveDocument(headerId, { remarks } = {}, actor) {
     }
   }
   for (const line of pending) await approve(line.id, { remarks }, actor);
+  return getDocument(headerId);
+}
+
+/**
+ * One delivery address for the whole document: the header and every line not
+ * yet decided. A decided line was sent with the address it had, and keeps it.
+ */
+export async function setDocumentAddress(headerId, { address }, actorId) {
+  const header = await prisma.purchaseOrderHeader.findFirst({ where: { id: headerId, deletedAt: null } });
+  if (!header) throw ApiError.notFound('Purchase order');
+  await prisma.$transaction([
+    prisma.purchaseOrderHeader.update({ where: { id: headerId }, data: { address, updatedById: actorId } }),
+    prisma.purchaseOrder.updateMany({
+      where: { headerId, deletedAt: null, approvalStatus: 'PENDING', status: { not: 'CANCELLED' } },
+      data: { address, updatedById: actorId },
+    }),
+  ]);
   return getDocument(headerId);
 }
 
@@ -1974,7 +2023,10 @@ export async function update(id, input, actorId) {
  * is approved is provably qty x rate and not whatever a stale row held.
  */
 export async function approve(id, { remarks }, actor) {
-  const po = await prisma.purchaseOrder.findFirst({ where: { id, deletedAt: null } });
+  const po = await prisma.purchaseOrder.findFirst({
+    where: { id, deletedAt: null },
+    include: { vendor: { select: { address: true } } },
+  });
   if (!po) throw ApiError.notFound('Purchase order');
 
   if (po.approvalStatus !== 'PENDING') {
@@ -2029,6 +2081,9 @@ export async function approve(id, { remarks }, actor) {
         // Recomputed and stamped one last time, so what is approved is
         // provably qty x rate and not whatever a stale row held.
         amount,
+        // The address the vendor is sent, snapshotted now if the PO was
+        // raised before the vendor had one.
+        ...(po.address ? {} : { address: po.vendor.address }),
         // An approved PO is live procurement, not a pending draft.
         status: po.status === 'PENDING' ? 'IN_PROGRESS' : po.status,
       },
@@ -2205,6 +2260,71 @@ export async function setStatus(id, status, actorId) {
     return row;
   });
 
+  return project(updated);
+}
+
+/**
+ * CLOSES A PO LINE WHOSE REMAINDER IS NOT COMING.
+ *
+ * The vendor has said the rest will not be supplied, so the line stops
+ * expecting it. Nothing received is cancelled; part received is COMPLETED at
+ * what arrived - which is what the requirement ceiling then counts, so the
+ * shortfall can be bought elsewhere. The reason goes on the trail.
+ *
+ * Refused while goods are at the gate against it with no GRN yet: those are
+ * coming, and closing the line under them would leave a pass with nothing to
+ * receive into.
+ */
+export async function closeShort(id, { reason }, actorId) {
+  const po = await prisma.purchaseOrder.findFirst({ where: { id, deletedAt: null } });
+  if (!po) throw ApiError.notFound('Purchase order');
+  if (po.approvalStatus !== 'APPROVED') {
+    throw ApiError.badRequest(`${po.poId} is ${po.approvalStatus.toLowerCase()}. Only an approved PO is closed; a pending one is rejected or edited.`);
+  }
+  if (['COMPLETED', 'CANCELLED'].includes(po.status)) {
+    throw ApiError.badRequest(`${po.poId} is already ${po.status.toLowerCase()}.`);
+  }
+  const pending = D(po.orderQty).minus(D(po.receivedQty));
+  if (!pending.greaterThan(0)) {
+    throw ApiError.badRequest(`${po.poId} has nothing left to arrive.`);
+  }
+  const atGate = await prisma.gatePass.count({
+    where: {
+      OR: [{ purchaseOrderId: id }, { extraLines: { some: { purchaseOrderId: id } } }],
+      deletedAt: null,
+      grns: { none: { deletedAt: null, purchaseOrderId: id } },
+    },
+  });
+  if (atGate > 0) {
+    throw ApiError.conflict(
+      `${atGate} gate pass(es) are allocated to ${po.poId} with no GRN yet. Receive or cancel them before closing it.`,
+    );
+  }
+
+  const status = D(po.receivedQty).greaterThan(0) ? 'COMPLETED' : 'CANCELLED';
+  const remarks = `Closed with ${pending.toFixed(4)} ${po.uom} not coming: ${reason}`;
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.purchaseOrder.update({
+      where: { id },
+      data: {
+        status,
+        ...(status === 'CANCELLED' ? { workflowState: 'CANCELLED' } : {}),
+        updatedById: actorId,
+      },
+      include: LIST_INCLUDE,
+    });
+    await engine.record(tx, {
+      documentType: 'PURCHASE_ORDER',
+      documentId: id,
+      documentNo: row.poId,
+      action: status === 'CANCELLED' ? 'CANCELLED' : 'SUBMITTED',
+      fromStatus: po.status,
+      toStatus: status,
+      actor: { userId: actorId },
+      remarks,
+    });
+    return row;
+  });
   return project(updated);
 }
 
@@ -2612,7 +2732,8 @@ export async function options({ vendorId, orderId, approvedOnly, openOnly } = {}
       approvalStatus: true,
       address: true,
       vendor: { select: { id: true, vendorName: true, vendorCode: true, address: true } },
-      order: { select: { id: true, orderNo: true } },
+      // The buyer too, so a dropdown can say who the goods are for.
+      order: { select: { id: true, orderNo: true, buyer: { select: { buyerName: true, buyerCode: true } } } },
       // The multi-line PO the line belongs to, so a dropdown can say "PO-003".
       header: { select: { poNo: true } },
     },
