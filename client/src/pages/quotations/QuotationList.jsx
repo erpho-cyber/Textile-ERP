@@ -120,7 +120,7 @@ export default function QuotationList() {
               <TextInput
                 id="q-search"
                 type="search"
-                placeholder="Search quotation no, item, remarks..."
+                placeholder="Search quotation no, item, remarks…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -185,7 +185,7 @@ export default function QuotationList() {
               {list.loading && (
                 <tr>
                   <td colSpan={11} className="loading-row">
-                    <Spinner label="Loading quotations..." />
+                    <Spinner label="Loading quotations…" />
                   </td>
                 </tr>
               )}
@@ -219,7 +219,7 @@ export default function QuotationList() {
                     <td>
                       {q.item}
                       {(q.subCategory || q.accessoriesItem) && (
-                        <div className="faint">{q.subCategory ?? [q.accessoriesItem, q.accessoryType].filter(Boolean).join(' · ')}</div>
+                        <div className="faint">{q.subCategory ?? [q.accessoriesItem, q.accessoryType].filter(Boolean).join(', ')}</div>
                       )}
                     </td>
                     <td>{q.vendor?.vendorName ?? '-'}</td>

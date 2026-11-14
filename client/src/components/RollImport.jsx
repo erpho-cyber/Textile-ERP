@@ -117,7 +117,7 @@ export default function RollImport({ onRolls, className = 'btn btn-sm' }) {
         onChange={(e) => e.target.files?.[0] && read(e.target.files[0])}
       />
       <button type="button" className={className} disabled={busy} onClick={() => input.current?.click()}>
-        {busy ? 'Reading...' : 'Import from Excel'}
+        {busy ? 'Reading…' : 'Import from Excel'}
       </button>
       {error && <span style={{ color: 'var(--danger)', fontSize: 12.5, marginLeft: 8 }}>{error}</span>}
     </>

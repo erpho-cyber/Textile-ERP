@@ -191,7 +191,7 @@ export default function ListMaster() {
               <TextInput
                 id="ml-search"
                 type="search"
-                placeholder="Search code, name, description..."
+                placeholder="Search code, name, description…"
                 value={lists.search}
                 onChange={(e) => lists.setSearch(e.target.value)}
               />
@@ -216,7 +216,7 @@ export default function ListMaster() {
               {lists.loading && (
                 <tr>
                   <td colSpan={6} className="loading-row">
-                    <Spinner label="Loading lists..." />
+                    <Spinner label="Loading lists…" />
                   </td>
                 </tr>
               )}
@@ -260,7 +260,7 @@ export default function ListMaster() {
       {selected && (
         <Modal title={`${selected.code} - ${selected.name}`} onClose={() => setSelected(null)}>
           <div className="modal-body">
-            {detailLoading && <Spinner label="Loading values..." />}
+            {detailLoading && <Spinner label="Loading values…" />}
 
             {detail && (
               <>

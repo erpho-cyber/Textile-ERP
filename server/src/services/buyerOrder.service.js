@@ -1650,7 +1650,7 @@ async function recordApproval(order, action, { fromStatus, toStatus, actorId, ac
 
 /** Order dropdown for the downstream modules. */
 export async function options() {
-  return prisma.buyerOrder.findMany({
+  const orders = await prisma.buyerOrder.findMany({
     where: { deletedAt: null, status: { notIn: ['CANCELLED', 'COMPLETED'] } },
     orderBy: { orderDate: 'desc' },
     take: OPTIONS_LIMIT,
@@ -1672,6 +1672,43 @@ export async function options() {
       lines: { where: { deletedAt: null }, select: { styleId: true } },
     },
   });
+  return withContainers(orders);
+}
+
+/**
+ * The container an order ships in, for the forms that pre-fill it on picking
+ * the order: the order's own Container No, else the current approved Plan
+ * Approval's, else the latest production plan's. Dispatch reads it the same
+ * way (containerOf in dispatch.service.js).
+ */
+async function withContainers(orders) {
+  const missing = orders.filter((o) => !o.containerNo).map((o) => o.id);
+  if (!missing.length) return orders;
+
+  const [approvals, plans] = await Promise.all([
+    prisma.planApproval.findMany({
+      where: {
+        orderId: { in: missing },
+        deletedAt: null,
+        approvalStatus: 'APPROVED',
+        isCurrent: true,
+        containerNo: { not: null },
+      },
+      orderBy: { approvalNo: 'desc' },
+      select: { orderId: true, containerNo: true },
+    }),
+    prisma.planning.findMany({
+      where: { orderId: { in: missing }, deletedAt: null, containerNo: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      select: { orderId: true, containerNo: true },
+    }),
+  ]);
+
+  const found = new Map();
+  for (const row of [...approvals, ...plans]) {
+    if (row.containerNo?.trim() && !found.has(row.orderId)) found.set(row.orderId, row.containerNo);
+  }
+  return orders.map((o) => (o.containerNo ? o : { ...o, containerNo: found.get(o.id) ?? null }));
 }
 
 /**

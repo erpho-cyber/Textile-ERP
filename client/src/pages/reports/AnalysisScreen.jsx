@@ -24,18 +24,30 @@ import ReportTable from '../../components/ReportTable.jsx';
 import RankedBars from '../../components/RankedBars.jsx';
 import { ReportFilter, loadFabricItems } from './Reports.jsx';
 
+const EMPTY = {};
+
 /**
  * `showTable={false}` draws the tiles and charts only - Vendor Performance.
  * The rows are still in the CSV download.
+ *
+ * `initialFilters` is where the filters start - Stock Details opens on fabric.
+ * A view that does not take a filter ignores it.
  */
-export default function AnalysisScreen({ title, views: VIEWS, category, emptyMessage, showTable = true }) {
+export default function AnalysisScreen({
+  title,
+  views: VIEWS,
+  category,
+  emptyMessage,
+  showTable = true,
+  initialFilters = EMPTY,
+}) {
   const [params, setParams] = useSearchParams();
 
   const [catalogue, setCatalogue] = useState(null);
   const [vendorOptions, setVendorOptions] = useState([]);
   const [itemOptions, setItemOptions] = useState([]);
   const [orderOptions, setOrderOptions] = useState([]);
-  const [filters, setFilters] = useState({});
+  const [filters, setFilters] = useState(initialFilters);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -120,7 +132,7 @@ export default function AnalysisScreen({ title, views: VIEWS, category, emptyMes
   if (!catalogue && !error) {
     return (
       <div className="loading-row">
-        <Spinner label="Loading..." />
+        <Spinner label="Loading…" />
       </div>
     );
   }
@@ -145,7 +157,7 @@ export default function AnalysisScreen({ title, views: VIEWS, category, emptyMes
                   .finally(() => setDownloading(false));
               }}
             >
-              {downloading ? 'Preparing...' : 'Download CSV'}
+              {downloading ? 'Preparing…' : 'Download CSV'}
             </button>
           )
         }
@@ -263,7 +275,7 @@ export default function AnalysisScreen({ title, views: VIEWS, category, emptyMes
                 </>
               )}
               <p className="faint" style={{ margin: '6px 2px 0', fontSize: 11.5 }}>
-                {current.rowCount} row(s) · the CSV covers all of them · generated{' '}
+                {current.rowCount} row(s), the CSV covers all of them, generated{' '}
                 {fmtDate(current.generatedAt)}
               </p>
             </>

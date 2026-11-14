@@ -127,7 +127,7 @@ export function ExportButton({ dataset, params = {}, rowCount, label = 'Export C
             : 'Downloads every row this table is showing, not just this page.'
         }
       >
-        {busy ? 'Preparing...' : label}
+        {busy ? 'Preparing…' : label}
       </button>
       {status && (
         <span className={status.kind === 'error' ? 'err' : 'muted'} role="status">
@@ -417,7 +417,7 @@ function ImportDialog({ master, entry, onClose, onImported }) {
       };
 
   let importLabel = 'Import';
-  if (busy && clean) importLabel = 'Importing...';
+  if (busy && clean) importLabel = 'Importing…';
   else if (clean) importLabel = `Import ${willChange.toLocaleString('en-IN')} row(s)`;
 
   return (
@@ -436,7 +436,7 @@ function ImportDialog({ master, entry, onClose, onImported }) {
                 {file ? 'Load another file' : 'Load File'}
               </button>
               <button type="button" className="btn" onClick={test} disabled={!file || locked}>
-                {busy && !report ? 'Testing...' : 'Test'}
+                {busy && !report ? 'Testing…' : 'Test'}
               </button>
               <button
                 type="button"
@@ -474,7 +474,7 @@ function ImportDialog({ master, entry, onClose, onImported }) {
       {error && <Alert kind="error">{error}</Alert>}
       {report && <ImportReport report={report} done={done} />}
 
-      {!spec && !error && <Spinner label="Loading the columns..." />}
+      {!spec && !error && <Spinner label="Loading the columns…" />}
 
       {/* ---- No file yet: the drop zone ------------------------------- */}
       {spec && !file && (
@@ -519,7 +519,7 @@ function ImportDialog({ master, entry, onClose, onImported }) {
               <div className="imp-file-name" title={file.name}>{file.name}</div>
               <div className="muted imp-small">
                 {formatSize(file.size)}
-                {preview ? ` · ${preview.rowCount.toLocaleString('en-IN')} row(s)` : ''}
+                {preview ? `, ${preview.rowCount.toLocaleString('en-IN')} row(s)` : ''}
               </div>
             </div>
 
@@ -554,7 +554,7 @@ function ImportDialog({ master, entry, onClose, onImported }) {
           </aside>
 
           <div className="imp-main">
-            {!preview && <Spinner label="Reading the file..." />}
+            {!preview && <Spinner label="Reading the file…" />}
             {preview && <MappingTable preview={preview} title={entry.title} />}
           </div>
         </div>
@@ -684,13 +684,13 @@ function IssueTable({ issues, truncated }) {
               <td className="num">{issue.line}</td>
               <td className="code">{issue.identity}</td>
               <td>{issue.field ?? '-'}</td>
-              <td>{issue.message}</td>
+              <td className="wrap">{issue.message}</td>
             </tr>
           ))}
           {truncated > 0 && (
             <tr>
               <td colSpan={4} className="muted">
-                ...and {truncated.toLocaleString('en-IN')} more. Fix these first - the rest are
+                …and {truncated.toLocaleString('en-IN')} more. Fix these first - the rest are
                 often the same mistake.
               </td>
             </tr>

@@ -385,7 +385,7 @@ export function RHFEnumSelect({
   options,
   required,
   hint,
-  placeholder = 'Select...',
+  placeholder = 'Select…',
   includeBlank = true,
   className = '',
   ...props
@@ -421,7 +421,7 @@ export function FormShell({
   onDismissBanner,
   busy,
   submitLabel = 'Save',
-  busyLabel = 'Saving...',
+  busyLabel = 'Saving…',
   onCancel,
   cancelLabel = 'Cancel',
   disabled,

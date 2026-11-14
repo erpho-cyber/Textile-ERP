@@ -62,6 +62,7 @@ const FILTER_LABEL = {
   colorCode: 'Color',
   purpose: 'Purpose',
   stage: 'Roll stage',
+  stockStage: 'Stage',
   status: 'Status',
   inspectionStatus: 'Inspection',
   // The Checker Report: the number marked on the bag.
@@ -81,6 +82,11 @@ const ENUM_OPTIONS = {
   ],
   status: ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'ON_HOLD', 'CANCELLED'],
   inspectionStatus: ['PENDING', 'PASSED', 'FAILED'],
+  // Where stock sits - reports.stock.js / domain/stockStage.js.
+  stockStage: [
+    'IN_STORE', 'IN_STORE_DYED', 'IN_STORE_PRINTED', 'AT_DYER', 'AT_PRINTER',
+    'OTHER_JOB_WORKER', 'ON_HOLD', 'CUTTING_FLOOR',
+  ],
   process: ['DYEING', 'PRINTING', 'WASHING', 'FINISHING'],
   qcStage: ['FABRIC_SCRUTINY', 'CUT_PIECES', 'INLINE_QC', 'EXTERNAL_QC', 'REJECTED'],
 };
@@ -306,7 +312,7 @@ export default function Reports() {
   if (!catalogue && !error) {
     return (
       <div className="loading-row">
-        <Spinner label="Loading reports..." />
+        <Spinner label="Loading reports…" />
       </div>
     );
   }
@@ -664,7 +670,6 @@ function ReportView({ descriptor, onBack, options }) {
 
       <article className="rv-sheet">
         <header className="rv-sheet-head">
-          <div className="rv-company">Sekawati Impex</div>
           <div className="rv-sheet-title">{descriptor.title}</div>
           <div className="rv-sheet-period">{period}</div>
         </header>
@@ -700,7 +705,7 @@ function ReportView({ descriptor, onBack, options }) {
             <p className="rv-foot">
               {/* rowCount is the whole report, which is what the CSV export
                   describes too - not the page. */}
-              {report.rowCount} row(s) · the CSV covers all of them · generated{' '}
+              {report.rowCount} row(s), the CSV covers all of them, generated{' '}
               {fmtDateTime(report.generatedAt)}
             </p>
           </div>

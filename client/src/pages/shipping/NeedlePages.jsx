@@ -111,7 +111,7 @@ export function NeedleList() {
               No orders are ready for Needle Checking. Record approved pieces in <Link to="/external-qc">External QC</Link> first.
             </Alert>
           )}
-          <Field label="Order No · Style" required className="sheet-picker">
+          <Field label="Order No / Style" required className="sheet-picker">
             <RecordSelect value={key} onChange={(e) => choose(e.target.value)} options={options} getValue={(o) => o.key} getLabel={optionLabel} placeholder={options.length ? 'Choose the order' : 'No External QC approved orders'} />
           </Field>
           {/* Read-only figures, so they are not drawn as fields - and not drawn

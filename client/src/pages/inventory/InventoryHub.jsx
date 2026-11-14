@@ -46,11 +46,15 @@ import StockSummary from './StockSummary.jsx';
 import StockLedgerPage from './StockLedgerPage.jsx';
 import RollList from './RollList.jsx';
 import InventoryAnalysis from './InventoryAnalysis.jsx';
+import StockDetails from './StockDetails.jsx';
+import CostAnalysis from '../reports/CostAnalysis.jsx';
 
 const STOCK = 'stock';
 const MOVEMENT = 'movement';
 const ROLLS = 'rolls';
 const ANALYSIS = 'analysis';
+const DETAILS = 'details';
+const COST = 'cost';
 
 /*
  * `label` is the panel's heading and matches the heading of the screen it
@@ -68,6 +72,12 @@ const VIEWS = [
     permission: 'INVENTORY.VIEW',
   },
   {
+    value: DETAILS,
+    label: 'Stock Details',
+    hint: 'Stage-wise, product-wise and SKU-wise stock, and what is out at the dyers.',
+    permission: 'INVENTORY.VIEW',
+  },
+  {
     value: MOVEMENT,
     label: 'Stock Movement',
     hint: 'Every receipt and issue behind those balances - the stock ledger.',
@@ -82,8 +92,14 @@ const VIEWS = [
   {
     value: ANALYSIS,
     label: 'Inventory Analysis',
-    hint: 'Supplier by supplier: stock held, how their cloth cuts, inward inspection.',
+    hint: 'Supplier by supplier: stock held and how their cloth cuts.',
     permission: ['INVENTORY.VIEW', 'FABRIC_ROLL.VIEW'],
+  },
+  {
+    value: COST,
+    label: 'Stock & Cost Analysis',
+    hint: 'What to reorder.',
+    permission: ['INVENTORY.VIEW'],
   },
 ];
 
@@ -115,5 +131,7 @@ export default function InventoryHub() {
   if (chosen.value === MOVEMENT) return <StockLedgerPage />;
   if (chosen.value === ROLLS) return <RollList />;
   if (chosen.value === ANALYSIS) return <InventoryAnalysis />;
+  if (chosen.value === DETAILS) return <StockDetails />;
+  if (chosen.value === COST) return <CostAnalysis />;
   return <StockSummary />;
 }

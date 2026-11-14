@@ -68,7 +68,7 @@ export const Combobox = forwardRef(function Combobox(
     onBlur,
     name,
     id,
-    placeholder = 'Select...',
+    placeholder = 'Select…',
     emptyLabel = 'No match',
     /*
      * WHAT TO SAY WHEN THERE WAS NEVER ANYTHING TO CHOOSE.
@@ -132,7 +132,7 @@ export const Combobox = forwardRef(function Combobox(
    *
    * The first version assumed `value` always arrived. On those screens it was
    * always `undefined`, so nothing ever looked selected: picking a buyer wrote
-   * the id into the form and the box went straight back to "Select buyer...".
+   * the id into the form and the box went straight back to "Select buyer…".
    *
    * So: `value` wins when it is given, and otherwise this keeps its own and
    * mirrors it onto the hidden input that RHF is holding. `syncFromDom` covers
@@ -317,7 +317,7 @@ export const Combobox = forwardRef(function Combobox(
   }
 
   const text = open ? query : selectedLabel;
-  const shownPlaceholder = loading ? 'Loading...' : (selectedLabel || placeholder);
+  const shownPlaceholder = loading ? 'Loading…' : (selectedLabel || placeholder);
 
   return (
     <div className={`combo ${className}`} ref={wrapRef}>

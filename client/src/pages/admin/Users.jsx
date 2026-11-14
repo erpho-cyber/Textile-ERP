@@ -220,7 +220,7 @@ export default function Users() {
       options={allRoles.map((r) => ({ value: r.code, label: r.name, hint: r.code }))}
       selected={selectedRoles}
       onChange={setSelectedRoles}
-      placeholder="Select roles..."
+      placeholder="Select roles…"
       emptyLabel="No roles available."
     />
   );
@@ -259,7 +259,7 @@ export default function Users() {
               <TextInput
                 id="u-search"
                 type="search"
-                placeholder="Search username, name or email..."
+                placeholder="Search username, name or email…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -306,7 +306,7 @@ export default function Users() {
               {list.loading && (
                 <tr>
                   <td colSpan={7} className="loading-row">
-                    <Spinner label="Loading users..." />
+                    <Spinner label="Loading users…" />
                   </td>
                 </tr>
               )}
@@ -338,7 +338,7 @@ export default function Users() {
                     </td>
                     <td className="muted">
                       {u.employee
-                        ? `${u.employee.empId} · ${u.employee.empName}${u.employee.department ? ` (${u.employee.department})` : ''}`
+                        ? `${u.employee.empId}, ${u.employee.empName}${u.employee.department ? ` (${u.employee.department})` : ''}`
                         : '-'}
                     </td>
                     <td className="muted nowrap">
@@ -427,7 +427,7 @@ export default function Users() {
                   <RecordSelect
                     options={deptEmployees}
                     getValue={(o) => o.id}
-                    getLabel={(o) => `${o.empId} · ${o.empName} (${o.department})`}
+                    getLabel={(o) => `${o.empId}, ${o.empName} (${o.department})`}
                     placeholder="Not linked"
                     value={watch('employeeId') ?? ''}
                     {...register('employeeId', {
@@ -466,7 +466,7 @@ export default function Users() {
                 className="btn btn-primary"
                 disabled={formState.isSubmitting || (isNew && selectedRoles.length === 0)}
               >
-                {formState.isSubmitting ? 'Saving...' : 'Save'}
+                {formState.isSubmitting ? 'Saving…' : 'Save'}
               </button>
             </div>
           </form>
@@ -485,7 +485,7 @@ export default function Users() {
           <div className="modal-footer">
             <button type="button" className="btn" onClick={() => setManagingRoles(null)}>Cancel</button>
             <button type="button" className="btn btn-primary" onClick={saveRoles} disabled={busy || selectedRoles.length === 0}>
-              {busy ? 'Saving...' : 'Save roles'}
+              {busy ? 'Saving…' : 'Save roles'}
             </button>
           </div>
         </Modal>
@@ -508,7 +508,7 @@ export default function Users() {
           <div className="modal-footer">
             <button type="button" className="btn" onClick={() => setResetting(null)}>Cancel</button>
             <button type="button" className="btn btn-primary" onClick={doReset} disabled={busy || resetValue.length < 8}>
-              {busy ? 'Resetting...' : 'Reset password'}
+              {busy ? 'Resetting…' : 'Reset password'}
             </button>
           </div>
         </Modal>

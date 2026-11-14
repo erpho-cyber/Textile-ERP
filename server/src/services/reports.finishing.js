@@ -2,7 +2,6 @@
  * Finishing reports - External QC, the Alteration Unit, the pipeline.
  *
  *   external-qc-by-order    approved / alteration / rejected % per order and style
- *   external-qc-by-agency   the same, per agency
  *   external-qc-by-reason   every faulty piece by box and reason, and where it went
  *   checker-report          the Checker Report: faulty pieces External QC traced
  *                           to each checker code (the number on the bag)
@@ -104,30 +103,6 @@ async function qcByOrder(q) {
       ...boxes(g._sum),
     }))
     .sort((a, b) => a.orderNo.localeCompare(b.orderNo) || a.styleNo.localeCompare(b.styleNo))
-    .slice(0, q.limit);
-  return { rows, totals: await qcTotals(q) };
-}
-
-async function qcByAgency(q) {
-  const groups = await prisma.externalQcEntry.groupBy({
-    by: ['agencyId'],
-    where: qcWhere(q),
-    _sum: BOX_SUMS,
-    _count: { _all: true },
-    _min: { entryDate: true },
-    _max: { entryDate: true },
-  });
-  const vendors = await prisma.vendor.findMany({ where: { id: { in: groups.map((g) => g.agencyId) } }, select: { id: true, vendorName: true } });
-  const name = new Map(vendors.map((v) => [v.id, v.vendorName]));
-  const rows = groups
-    .map((g) => ({
-      agencyName: name.get(g.agencyId) ?? '-',
-      inspections: String(g._count._all),
-      firstDate: g._min.entryDate,
-      lastDate: g._max.entryDate,
-      ...boxes(g._sum),
-    }))
-    .sort((a, b) => a.agencyName.localeCompare(b.agencyName))
     .slice(0, q.limit);
   return { rows, totals: await qcTotals(q) };
 }
@@ -286,22 +261,6 @@ export const FINISHING_REPORTS = {
       ...BOX_COLUMNS,
     ],
     run: qcByOrder,
-  },
-  'external-qc-by-agency': {
-    title: 'External QC - by agency',
-    description: 'Per inspecting agency: pieces offered and the share approved, sent for alteration and rejected.',
-    permission: 'EXTERNAL_QC.VIEW',
-    excelRef: '— derived from External QC entries',
-    category: 'PRODUCTION',
-    filters: ['orderId', 'vendorId', 'dateFrom', 'dateTo'],
-    columns: [
-      col('agencyName', 'Agency'),
-      col('inspections', 'Inspections'),
-      col('firstDate', 'First inspection', 'date'),
-      col('lastDate', 'Last inspection', 'date'),
-      ...BOX_COLUMNS,
-    ],
-    run: qcByAgency,
   },
   'external-qc-by-reason': {
     title: 'External QC - by reason',

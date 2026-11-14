@@ -131,6 +131,14 @@ export const NAV_GROUPS = [
         hint: 'View and print reports, vendor performance',
         covers: ['/vendor-performance'],
       },
+      /* Every stage of an order, style-wise or container-wise, one click from
+         each figure to its documents. Each stage behind its register's VIEW. */
+      {
+        to: '/summary',
+        label: 'Summary',
+        permission: 'REPORT.VIEW',
+        hint: 'Style-wise and container-wise, stage by stage',
+      },
       /**
        * Everything waiting on a decision, across every module. Behind its own
        * APPROVAL_QUEUE.VIEW: it was REPORT.VIEW, which put it in front of the

@@ -46,6 +46,7 @@ import { fmtDate, fmtDateTime, fmtNum, fmtOrder, toDateInput, todayInput } from 
 import { loadFailed } from '../../services/loadFailures.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
+import { inDepartment } from '../../utils/employees.js';
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
 
 const rowsOf = (r) => (Array.isArray(r) ? r : (r?.rows ?? []));
@@ -58,25 +59,31 @@ const FABRIC_FIELDS = [
   ['issuedQty', 'Received', 'Fabric received on the floor from this roll.'],
   ['consumedQty', 'Consumed', 'Cut into panels.'],
   ['remainderQty', 'Returned', 'Remainder returned to store - goes back on the same roll it came off.'],
-  ['remnantQty', 'Remnants', 'End-bits good for a pocket or a sample. Booked as a remnant roll.'],
   ['wastageQty', 'Wastage', 'Offcuts and rejects. Stated, never inferred.'],
   ['fabricDamageQty', 'Damaged', 'Damage recorded separately from normal wastage.'],
 ];
+
+/*
+ * Remnants are no longer entered, but older receipts carry them: they stay in
+ * the equation and are sent back unchanged, so editing one still balances.
+ */
+const REMNANT_FIELD = ['remnantQty', 'Remnants', 'End-bits booked as a remnant roll.'];
+const FABRIC_KEYS = [...FABRIC_FIELDS.map(([k]) => k), REMNANT_FIELD[0]];
 
 let rollKeySeq = 0;
 const blankRoll = () => ({
   key: ++rollKeySeq,
   fabricIssueId: '',
-  ...Object.fromEntries(FABRIC_FIELDS.map(([k]) => [k, ''])),
+  ...Object.fromEntries(FABRIC_KEYS.map((k) => [k, ''])),
 });
 
 /** One roll's equation: what it took, and by how much it fails to balance. */
 function reconcileRoll(r) {
   const n = (k) => Number(r[k] || 0);
   const issued = n('issuedQty');
-  const accounted = FABRIC_FIELDS.slice(1).reduce((a, [k]) => a + n(k), 0);
+  const accounted = FABRIC_KEYS.slice(1).reduce((a, k) => a + n(k), 0);
   const difference = Number((issued - accounted).toFixed(4));
-  const entered = Boolean(r.fabricIssueId) || FABRIC_FIELDS.some(([k]) => r[k] !== '');
+  const entered = Boolean(r.fabricIssueId) || FABRIC_KEYS.some((k) => r[k] !== '');
   return {
     entered,
     issued,
@@ -241,7 +248,7 @@ export function CutPiecesReceiptDetail() {
     load();
   }, [load]);
 
-  if (loading && !row) return <Spinner label="Loading receipt..." />;
+  if (loading && !row) return <Spinner label="Loading receipt…" />;
   if (!row) return <Alert kind="error">{banner?.text ?? 'Receipt not found'}</Alert>;
 
   async function remove() {
@@ -399,6 +406,10 @@ function FabricCard({ row }) {
   const rolls = row.rolls ?? [];
   const uoms = [...new Set(rolls.map((r) => r.fabricUom ?? 'Mtrs'))];
   const carries = rolls.length > 0;
+  // Remnants are shown only on an older receipt that recorded some.
+  const detailFields = rolls.some((r) => Number(r.remnantQty) > 0)
+    ? [...FABRIC_FIELDS.slice(0, 3), REMNANT_FIELD, ...FABRIC_FIELDS.slice(3)]
+    : FABRIC_FIELDS;
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header">
@@ -425,7 +436,7 @@ function FabricCard({ row }) {
                   <th>Fabric issue</th>
                   <th>Roll</th>
                   <th>UOM</th>
-                  {FABRIC_FIELDS.map(([k, label, hint]) => (
+                  {detailFields.map(([k, label, hint]) => (
                     <th key={k} className="num" title={hint}>{label}</th>
                   ))}
                 </tr>
@@ -437,7 +448,7 @@ function FabricCard({ row }) {
                     <td className="code">{r.fabricIssue?.issueNo ?? '-'}</td>
                     <td className="code">{r.fabricIssue?.roll?.rollNo ?? '-'}</td>
                     <td>{r.fabricUom}</td>
-                    {FABRIC_FIELDS.map(([k]) => (
+                    {detailFields.map(([k]) => (
                       <td key={k} className="num">
                         {fmtNum(r[k])}
                         {k === 'remnantQty' && r.remnantRollNo && (
@@ -454,7 +465,7 @@ function FabricCard({ row }) {
                   <tr>
                     <td colSpan={3}><strong>{rolls.length} rolls</strong></td>
                     <td>{uoms[0]}</td>
-                    {FABRIC_FIELDS.map(([k]) => (
+                    {detailFields.map(([k]) => (
                       <td key={k} className="num"><strong>{fmtNum(row.fabricTotals?.[k])}</strong></td>
                     ))}
                   </tr>
@@ -561,7 +572,7 @@ function ReceiptModal({ existing, onClose, onSaved }) {
       ? existing.rolls.map((r) => ({
           key: ++rollKeySeq,
           fabricIssueId: r.fabricIssueId ?? '',
-          ...Object.fromEntries(FABRIC_FIELDS.map(([k]) => [k, Number(r[k]) > 0 ? String(r[k]) : ''])),
+          ...Object.fromEntries(FABRIC_KEYS.map((k) => [k, Number(r[k]) > 0 ? String(r[k]) : ''])),
         }))
       : [blankRoll()],
   }));
@@ -677,7 +688,7 @@ function ReceiptModal({ existing, onClose, onSaved }) {
         : {
             rolls: fabric.entered.map((r) => ({
               fabricIssueId: r.fabricIssueId || null,
-              ...Object.fromEntries(FABRIC_FIELDS.map(([k]) => [k, String(r[k] || 0)])),
+              ...Object.fromEntries(FABRIC_KEYS.map((k) => [k, String(r[k] || 0)])),
             })),
           }),
     };
@@ -734,10 +745,10 @@ function ReceiptModal({ existing, onClose, onSaved }) {
           <RecordSelect
             value={form.cuttingMasterId}
             onChange={(e) => set({ cuttingMasterId: e.target.value, cuttingMasterName: '' })}
-            options={employeeOptions}
+            options={inDepartment(employeeOptions, 'Cutting')}
             getValue={(emp) => emp.id}
             getLabel={(emp) => `${emp.empName}${emp.department ? ` (${emp.department})` : ''}`}
-            placeholder="Select employee..."
+            placeholder="Select employee…"
           />
         </Field>
 
@@ -877,7 +888,7 @@ function ReceiptModal({ existing, onClose, onSaved }) {
                               ? 'Choose an order first'
                               : fabricIssues.length === 0
                                 ? 'No posted fabric issue'
-                                : 'Select...'
+                                : 'Select…'
                           }
                           getValue={(x) => x.id}
                           getLabel={(x) =>

@@ -87,7 +87,7 @@ export default function PurchaseOrderDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading purchase order..." />
+          <Spinner label="Loading purchase order…" />
         </div>
       </div>
     );
@@ -208,13 +208,13 @@ export default function PurchaseOrderDetail() {
           traceability.order && {
             label: 'Buyer Order',
             value: traceability.order.orderNo,
-            sub: `${traceability.order.buyerName ?? ''} · ${traceability.order.styleNo ?? ''}`,
+            sub: `${traceability.order.buyerName ?? ''}, ${traceability.order.styleNo ?? ''}`,
             to: `/orders/${traceability.order.id}`,
           },
           traceability.quotation && {
             label: 'Quotation',
             value: traceability.quotation.quotationNo,
-            sub: `${fmtNum(traceability.quotation.rateQuoted, { decimals: 4 })} · ${traceability.quotation.authorisationStatus.toLowerCase()}`,
+            sub: `${fmtNum(traceability.quotation.rateQuoted, { decimals: 4 })}, ${traceability.quotation.authorisationStatus.toLowerCase()}`,
             to: `/quotations/${traceability.quotation.id}`,
             warn: !traceability.quotation.rateMatchesPo
               ? 'The PO rate differs from the rate that was approved.'
@@ -270,7 +270,7 @@ export default function PurchaseOrderDetail() {
             {po.bulkVarianceQty != null && (
               <Detail
                 label="Variance vs reference style"
-                value={`${po.bulkVarianceQty} ${po.uom} — recorded, not enforced (bulk order)`}
+                value={`${po.bulkVarianceQty} ${po.uom}, recorded but not enforced (bulk order)`}
                 className="span-2"
               />
             )}
@@ -290,9 +290,9 @@ export default function PurchaseOrderDetail() {
         <div className="card-header">
           <span>Receipts</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            {receipts.count} GRN(s) · {fmtNum(receipts.receivedQty)} {po.uom} ·{' '}
+            {receipts.count} GRN(s), {fmtNum(receipts.receivedQty)} {po.uom},{' '}
             {fmtMoney(receipts.receivedValue)}
-            {receipts.breaches > 0 && ` · ${receipts.breaches} over tolerance`}
+            {receipts.breaches > 0 && `, ${receipts.breaches} over tolerance`}
           </span>
         </div>
         {receipts.count === 0 ? (
@@ -483,7 +483,7 @@ function DecisionDialog({ po, mode, onCancel, onDone }) {
             onClick={go}
             disabled={busy || (config.needsReason && text.trim().length < 3)}
           >
-            {busy ? 'Working...' : config.confirm}
+            {busy ? 'Working…' : config.confirm}
           </button>
         </>
       }
@@ -492,7 +492,7 @@ function DecisionDialog({ po, mode, onCancel, onDone }) {
         <Alert kind="error">{error}</Alert>
 
         <p style={{ marginTop: 0 }}>
-          <strong>{po.vendor?.vendorName}</strong> — {fmtNum(po.orderQty)} {po.uom} at{' '}
+          <strong>{po.vendor?.vendorName}</strong>: {fmtNum(po.orderQty)} {po.uom} at{' '}
           {fmtNum(po.rate, { decimals: 4 })}, an amount of <strong>{fmtMoney(po.amount)}</strong>.
         </p>
 

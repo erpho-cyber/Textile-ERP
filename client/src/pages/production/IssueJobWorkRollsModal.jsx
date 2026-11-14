@@ -123,7 +123,7 @@ export default function IssueJobWorkRollsModal({ job, onClose, onIssued }) {
 
   return (
     <Modal
-      title={`Issue fabric — ${job.dyeIssueNo}`}
+      title={`Issue fabric for ${job.dyeIssueNo}`}
       size="wide"
       onClose={onClose}
       footer={
@@ -201,7 +201,7 @@ export default function IssueJobWorkRollsModal({ job, onClose, onIssued }) {
               setIssuedByName('');
             }}
           >
-            <option value="">Choose the person issuing...</option>
+            <option value="">Choose the person issuing…</option>
             {employees.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.empName} ({e.empId})

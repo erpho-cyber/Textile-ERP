@@ -119,7 +119,7 @@ export default function PlanningHub() {
   /*
    * BOTH ANSWERS ON SCREEN, NOT ONE BEHIND A CLICK.
    *
-   * This was a dropdown reading "Choose...", which meant the screen asked its
+   * This was a dropdown reading "Choose…", which meant the screen asked its
    * question without ever saying what the answers were - you had to open the
    * control to find out that the choice was production vs procurement at all.
    *

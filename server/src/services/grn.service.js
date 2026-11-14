@@ -213,6 +213,8 @@ const INCLUDE = {
       gsm: true,
       width: true,
       uom: true,
+      shade: true,
+      dyeLot: true,
     },
   },
 };
@@ -1753,6 +1755,15 @@ export async function printView(id) {
     posted: Boolean(grn.postedAt),
     postedAt: grn.postedAt,
     postedByName: grn.postedByName,
+    // A reversed receipt brought nothing into stock; the paper has to say so.
+    reversedAt: grn.reversedAt,
+    reversedByName: grn.reversedByName,
+    printable: Boolean(grn.postedAt) && !grn.reversedAt,
+    printWarning: grn.reversedAt
+      ? 'This receipt has been reversed. Nothing on it is in stock.'
+      : grn.postedAt
+        ? null
+        : 'This receipt has not been posted. Nothing on it is in stock yet.',
     vendor: {
       name: grn.vendor.vendorName,
       code: grn.vendor.vendorCode,
@@ -1781,6 +1792,8 @@ export async function printView(id) {
       gsm: r.gsm,
       width: r.width,
       location: r.location,
+      shade: r.shade ?? null,
+      dyeLot: r.dyeLot ?? null,
     })),
     location: grn.location,
     references: {

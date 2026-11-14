@@ -28,6 +28,7 @@ import {
 import toleranceRoutes from './tolerance.routes.js';
 import reportRoutes from './report.routes.js';
 import dashboardRoutes from './dashboard.routes.js';
+import styleContainerSummaryRoutes from './styleContainerSummary.routes.js';
 import auditRoutes from './audit.routes.js';
 import notificationRoutes from './notification.routes.js';
 import costSheetRoutes from './costSheet.routes.js';
@@ -136,6 +137,10 @@ router.use('/dashboard', dashboardRoutes);
 // Operational reports. Each one declares its own permission; the catalogue is
 // filtered by it and every run is checked against it.
 router.use('/reports', reportRoutes);
+
+// Every stage of an order, one row per style or per container, with a click
+// from any figure to its documents. Each stage behind its own register's VIEW.
+router.use('/style-container-summary', styleContainerSummaryRoutes);
 
 // Questions answered by Claude from the reports and the uploaded documents,
 // under the asking user's own permissions - see assistant.service.js.

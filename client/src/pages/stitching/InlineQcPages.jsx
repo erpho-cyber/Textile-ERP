@@ -57,7 +57,7 @@ import DateRangeFilter from '../../components/DateRangeFilter.jsx';
 const n0 = (v) => fmtNum(v, { decimals: 0 });
 const num = (v) => Number(v || 0);
 const TYPE_LABEL = { SIZE: 'Size', WORKMANSHIP: 'Workmanship' };
-const personLabel = (p) => `${p.fullName}${p.unit ? ` · ${p.unit}` : p.designation ? ` · ${p.designation}` : ''}`;
+const personLabel = (p) => `${p.fullName}${p.unit ? `, ${p.unit}` : p.designation ? `, ${p.designation}` : ''}`;
 
 function useInlineQcContext() {
   const [ctx, setCtx] = useState(null);
@@ -108,7 +108,7 @@ function DefectChips({ defects }) {
     <span className="chip-list">
       {defects.map((d) => (
         <span key={d.id} className={`chip ${d.status === 'RESOLVED' ? 'chip-done' : ''}`} title={d.status === 'RESOLVED' ? `Resolved by ${d.resolvedByName}` : 'Open'}>
-          {d.status === 'RESOLVED' ? '✓ ' : ''}{d.defect}{d.qty != null ? ` · ${n0(d.qty)}` : ''}
+          {d.status === 'RESOLVED' ? '✓ ' : ''}{d.defect}{d.qty != null ? `, ${n0(d.qty)}` : ''}
         </span>
       ))}
     </span>
@@ -288,7 +288,7 @@ export function InlineQcDetail() {
     load();
   }, [load]);
 
-  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading..." />;
+  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading…" />;
 
   async function remove() {
     setBusy(true);
@@ -492,7 +492,7 @@ export function InlineQcActions() {
                 <SortableTh field="defect" label="Defect" sortBy={list.sortBy} sortDir={list.sortDir} onSort={list.toggleSort} />
                 <th>Unit</th>
                 <th>Tailor</th>
-                <th>Order · Style</th>
+                <th>Order / Style</th>
                 <th>Check</th>
                 <th className="num">Rejected</th>
                 <th>Found by</th>
@@ -505,11 +505,11 @@ export function InlineQcActions() {
               {list.rows.map((a) => (
                 <tr key={a.id}>
                   <td className="nowrap">{fmtDate(a.entryDate)}</td>
-                  <td><strong>{a.defect}</strong>{a.qty != null && <span className="faint"> · {n0(a.qty)} pcs</span>}</td>
+                  <td><strong>{a.defect}</strong>{a.qty != null && <span className="faint">, {n0(a.qty)} pcs</span>}</td>
                   <td>{a.unit}</td>
                   <td>{a.tailor}</td>
-                  <td><Link to={`/inline-qc/${a.entryId}`}>{a.orderNo} · {a.styleNo}</Link></td>
-                  <td>{a.checkType}{a.operation ? <span className="faint"> · {a.operation}{a.sizeMeasurement ? `, ${a.sizeMeasurement}` : ''}</span> : null}</td>
+                  <td><Link to={`/inline-qc/${a.entryId}`}>{a.orderNo} / {a.styleNo}</Link></td>
+                  <td>{a.checkType}{a.operation ? <span className="faint">, {a.operation}{a.sizeMeasurement ? `, ${a.sizeMeasurement}` : ''}</span> : null}</td>
                   <td className="num">{n0(a.pcsRejected)} <span className="faint">of {n0(a.pcsChecked)}</span></td>
                   <td>{a.foundBy}</td>
                   {everyone && <td>{a.informTo ?? <span className="faint">-</span>}</td>}
@@ -759,7 +759,7 @@ function InlineQcModal({ ctx, existing, initialType = 'SIZE', onClose, onSaved }
           <>
             <Field label="Tailor"><div className="unit-fact">{existing.tailor?.empName}</div></Field>
             <Field label="Unit"><div className="unit-fact">{existing.unit}</div></Field>
-            <Field label="Order No · Style"><div className="unit-fact">{existing.order?.orderNo} · {existing.style?.styleNo}</div></Field>
+            <Field label="Order No / Style"><div className="unit-fact">{existing.order?.orderNo} / {existing.style?.styleNo}</div></Field>
           </>
         ) : (
           <>
@@ -768,7 +768,7 @@ function InlineQcModal({ ctx, existing, initialType = 'SIZE', onClose, onSaved }
                 value={form.tailorId}
                 onChange={(e) => chooseTailor(e.target.value)}
                 options={ctx.tailors}
-                getLabel={(t) => `${t.empName} · ${t.unitLine}`}
+                getLabel={(t) => `${t.empName}, ${t.unitLine}`}
                 placeholder="Choose the tailor"
               />
             </Field>

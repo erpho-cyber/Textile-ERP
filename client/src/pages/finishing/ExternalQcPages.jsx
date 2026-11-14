@@ -143,7 +143,7 @@ export function ExternalQcList() {
             <TableWrap>
               <table className="data">
                 <thead>
-                  <tr><th>Order · Style</th><th className="num">Ironed</th><th className="num">Offered so far</th><th className="num">Available</th></tr>
+                  <tr><th>Order / Style</th><th className="num">Ironed</th><th className="num">Offered so far</th><th className="num">Available</th></tr>
                 </thead>
                 <tbody>
                   {waiting.map((o) => (
@@ -281,7 +281,7 @@ export function ExternalQcDetail() {
     load();
   }, [load]);
 
-  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading..." />;
+  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading…" />;
 
   async function remove() {
     setBusy(true);
@@ -369,7 +369,7 @@ export function ExternalQcDetail() {
                   {row.bags.map((b) => (
                     <tr key={b.id}>
                       <td>{b.box === 'REJECTED' ? 'Rejected' : 'Alteration'}</td>
-                      <td>{b.reason}</td>
+                      <td className="wrap">{b.reason}</td>
                       <td className="num">{n0(b.qty)}</td>
                       <td className="num">{n0(b.pcsAltered)}</td>
                       <td className="num">{n0(b.pcsNotRepairable)}</td>
@@ -424,7 +424,7 @@ export function ExternalQcDetail() {
               {row.attachments.map((a) => (
                 <li key={a.id}>
                   <button type="button" className="btn btn-link" onClick={() => api.attachments.open(row.id, a.id, a.fileName)}>{a.fileName}</button>
-                  <span className="faint"> {Math.ceil(a.sizeBytes / 1024)} KB · {a.uploadedByName} · {fmtDateTime(a.createdAt)}</span>
+                  <span className="faint"> {Math.ceil(a.sizeBytes / 1024)} KB, {a.uploadedByName}, {fmtDateTime(a.createdAt)}</span>
                   {can('EXTERNAL_QC.EDIT') && <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => detach(a)}>Remove</button>}
                 </li>
               ))}
@@ -729,9 +729,9 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
           <TextInput type="date" value={form.entryDate} max={ctx.today} onChange={(e) => set({ entryDate: e.target.value })} />
         </Field>
         {editing ? (
-          <Field label="Order No · Style"><div className="unit-fact">{existing.order?.orderNo} · {existing.style?.styleNo}</div></Field>
+          <Field label="Order No / Style"><div className="unit-fact">{existing.order?.orderNo} / {existing.style?.styleNo}</div></Field>
         ) : (
-          <Field label="Order No · Style" required hint="Orders ironing has pressed.">
+          <Field label="Order No / Style" required hint="Orders ironing has pressed.">
             <RecordSelect
               value={form.key}
               onChange={(e) => {
@@ -769,7 +769,7 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
           <h4 className="form-section">A reason for every faulty piece</h4>
           <ReasonTable values={form} onChange={set} />
           <p className="hint">
-            <strong>{n0(iron)}</strong> back to Ironing (Re-iron) · <strong>{n0(toAlteration)}</strong> to the Alteration Unit ·{' '}
+            <strong>{n0(iron)}</strong> back to Ironing (Re-iron), <strong>{n0(toAlteration)}</strong> to the Alteration Unit,{' '}
             {pct(form.pcsApproved, offered)} approved. Nothing goes back to a stitching unit.
           </p>
 
@@ -921,8 +921,8 @@ function InspectionGrid({ particulars, lines, inspectionQty, readOnly = false, o
         </table>
       </TableWrap>
       <p className="hint">
-        Total Inspection Qty <strong>{n0(inspected)}</strong> · Total Defect <strong>{n0(totalDefect)}</strong> ·
-        Total Pass Quantity <strong>{n0(inspected - totalDefect)}</strong> · Total Defect Ratio{' '}
+        Total Inspection Qty <strong>{n0(inspected)}</strong>, Total Defect <strong>{n0(totalDefect)}</strong>,
+        Total Pass Quantity <strong>{n0(inspected - totalDefect)}</strong>, Total Defect Ratio{' '}
         <strong>{inspected === 0 ? '0.00%' : `${((totalDefect / inspected) * 100).toFixed(2)}%`}</strong>
       </p>
     </div>
@@ -941,9 +941,9 @@ function QcTally({ offered, approved, alteration, rejected }) {
   const state = offered <= 0 ? 'idle' : placed === offered ? 'ok' : placed > offered ? 'over' : 'short';
   const text = {
     idle: 'Enter the pieces offered, then split them across the three boxes.',
-    ok: `All ${n0(offered)} accounted for · ${pct(approved, offered)} approved.`,
-    short: `${n0(placed)} of ${n0(offered)} placed · ${n0(offered - placed)} still to place.`,
-    over: `${n0(placed)} placed · ${n0(placed - offered)} more than the ${n0(offered)} offered.`,
+    ok: `All ${n0(offered)} accounted for, ${pct(approved, offered)} approved.`,
+    short: `${n0(placed)} of ${n0(offered)} placed, ${n0(offered - placed)} still to place.`,
+    over: `${n0(placed)} placed, ${n0(placed - offered)} more than the ${n0(offered)} offered.`,
   }[state];
   return (
     <div className={`qc-tally is-${state}`}>

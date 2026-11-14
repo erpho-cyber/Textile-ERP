@@ -40,11 +40,13 @@ export const createCuttingChallanSchema = z.object({
   challanDate: isoDate.optional(),
   orderId: uuid,
   styleId: uuid.optional(),
-  /** C5 - the APPROVED planning version this requirement is drawn against. */
-  planningId: uuid,
+  /** C5 - the APPROVED planning version this requirement is drawn against. Optional. */
+  planningId: uuid.optional().nullable(),
   planApprovalId: uuid.optional().nullable(),
   containerNo: optionalText(40),
   requiredBy: isoDate.optional().nullable(),
+  /** Who the material is to be issued to. */
+  issueToName: optionalText(120),
   remarks: optionalText(2000),
   lines: z.array(challanLineSchema).min(1, 'A cutting challan needs at least one required item'),
 });

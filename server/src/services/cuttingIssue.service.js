@@ -206,6 +206,7 @@ const INCLUDE = {
       status: true,
       excessApprovalStatus: true,
       buyerDeliveryDate: true,
+      colorCode: true,
       buyer: { select: { id: true, buyerCode: true, buyerName: true } },
       style: { select: { id: true, styleNo: true, styleDescription: true } },
     },
@@ -398,19 +399,26 @@ export async function verify(input, tx = prisma) {
       })
     : null;
 
+  /*
+   * PLANNING AND ITS APPROVAL ARE OPTIONAL (checks 3-5).
+   *
+   * Cutting may start before the plan is drawn or signed. Where an approved
+   * plan exists it is still used - linked to the challan, and its quantity is
+   * the ceiling in check 8. Without one, check 8 measures against the order's
+   * own quantity instead. Only an approval the caller NAMES has to be approved:
+   * a named pending or rejected version is a mistake, not an absence.
+   */
   results.push(
     check(
       'PLANNING_EXISTS',
-      Boolean(planning),
+      Boolean(order),
       !order
         ? 'Cannot be checked - there is no order.'
         : planning
           ? `Plan ${planning.planNo} covers this order` +
             (planning.containerNo ? ` and container ${planning.containerNo}.` : '.')
-          : `No plan exists for ${order.orderNo}` +
-            (input.containerNo ? ` and container ${input.containerNo}.` : '.') +
-            ' Cutting cannot be issued against an unplanned order.',
-      { planNo: planning?.planNo ?? null, planningId: planning?.id ?? null },
+          : `No plan for ${order.orderNo} - optional, the order quantity is the limit.`,
+      { planNo: planning?.planNo ?? null, planningId: planning?.id ?? null, optional: true },
     ),
   );
 
@@ -431,40 +439,41 @@ export async function verify(input, tx = prisma) {
   results.push(
     check(
       'PLAN_APPROVAL_EXISTS',
-      Boolean(approval),
+      Boolean(order),
       !order
         ? 'Cannot be checked - there is no order.'
         : approval
           ? `${approval.approvalNo} is version ${approval.round} of the plan approval.`
-          : `No plan approval exists for ${order.orderNo}` +
-            (input.containerNo ? ` / ${input.containerNo}` : '') +
-            '. The plan has to be submitted for approval before anything is cut.',
-      { approvalNo: approval?.approvalNo ?? null, version: approval?.round ?? null },
+          : `No plan approval for ${order.orderNo} - optional.`,
+      { approvalNo: approval?.approvalNo ?? null, version: approval?.round ?? null, optional: true },
     ),
   );
 
   // --- 5. Approval is APPROVED --------------------------------------------
-  // The LATEST version has to be the approved one. An order whose v1 was
-  // approved and whose v2 is pending is an order somebody has changed their
-  // mind about, and cutting to v1 would cut to a plan nobody now believes in.
+  // Only the LATEST version counts, and only an approved one is linked. One
+  // that is pending or rejected is passed over unless the caller named it.
   const approvalOk = Boolean(approval) && approval.approvalStatus === 'APPROVED';
+  const namedButNotApproved = Boolean(input.planApprovalId) && !approvalOk;
   results.push(
     check(
       'APPROVAL_IS_APPROVED',
-      approvalOk,
-      !approval
-        ? 'Cannot be checked - there is no plan approval.'
-        : approvalOk
-          ? `Version ${approval.round} was approved on ` +
-            `${istDate(approval.approvedDate)}` +
-            (approval.approvedByName ? ` by ${approval.approvedByName}.` : '.')
-          : `Version ${approval.round} is ${approval.approvalStatus.toLowerCase()}` +
-            (approval.approvalStatus === 'REJECTED'
-              ? `: ${approval.rejectionReason}. Rectify it and get the new version approved.`
-              : '. It has to be approved before cutting.'),
+      Boolean(order) && !namedButNotApproved,
+      !order
+        ? 'Cannot be checked - there is no order.'
+        : !approval
+          ? 'No plan approval - optional.'
+          : approvalOk
+            ? `Version ${approval.round} was approved on ` +
+              `${istDate(approval.approvedDate)}` +
+              (approval.approvedByName ? ` by ${approval.approvedByName}.` : '.')
+            : `Version ${approval.round} is ${approval.approvalStatus.toLowerCase()}` +
+              (namedButNotApproved
+                ? '. Choose an approved version, or cut without one.'
+                : ' - not linked; cutting goes ahead without it.'),
       {
         approvalStatus: approval?.approvalStatus ?? null,
         approvedDate: approval?.approvedDate ?? null,
+        optional: true,
       },
     ),
   );
@@ -500,7 +509,8 @@ export async function verify(input, tx = prisma) {
     resolved: {
       order,
       planning,
-      approval,
+      // Only an approved version is ever linked to the challan.
+      approval: approvalOk ? approval : null,
       fabricIssue: stockCheck.fabricIssue,
       fabricIssues: stockCheck.fabricIssues,
       jobWork: processCheck.jobWork,
@@ -935,19 +945,16 @@ async function verifyStockOf(tx, fabricIssueId, input, cutting) {
  * from `excess_rules` - there is no 2% written down here.
  */
 async function verifyQuantity(tx, { order, planning, input, cutting }) {
-  const cannotCheck = !order || !planning;
-
-  if (cannotCheck) {
-    const why = !order ? 'there is no order' : 'there is no plan';
+  if (!order) {
     return {
       permittedQty: null,
       assessment: null,
       withinResult: check(
         'WITHIN_PERMITTED_QTY',
         false,
-        `Cannot be checked - ${why} to measure the quantity against.`,
+        'Cannot be checked - there is no order to measure the quantity against.',
       ),
-      excessResult: check('EXCESS_AUTHORISED', false, `Cannot be checked - ${why}.`),
+      excessResult: check('EXCESS_AUTHORISED', false, 'Cannot be checked - there is no order.'),
     };
   }
 
@@ -966,7 +973,10 @@ async function verifyQuantity(tx, { order, planning, input, cutting }) {
    * over-allotment check already measures against the order.
    */
   const unitAllotment = D(input.unitWiseCuttingPcsToBeIssued ?? 0);
-  const base = unitAllotment.greaterThan(0) ? unitAllotment : D(planning.plannedQty);
+  // With no plan (planning is optional) the order's own quantity is the base.
+  const base = unitAllotment.greaterThan(0)
+    ? unitAllotment
+    : D(planning?.plannedQty ?? order.orderQty);
 
   // Everything else already cut on this order and container, so two challans
   // cannot each be "within the plan" while together exceeding it.
@@ -1725,6 +1735,7 @@ export async function printView(id) {
       buyerName: ci.order?.buyer?.buyerName ?? null,
       styleNo: ci.style?.styleNo ?? ci.order?.style?.styleNo ?? null,
       styleDescription: ci.style?.styleDescription ?? null,
+      colorCode: ci.order?.colorCode ?? null,
       deliveryDate: ci.order?.buyerDeliveryDate ?? null,
     },
     line: {

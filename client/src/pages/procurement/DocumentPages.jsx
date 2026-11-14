@@ -74,7 +74,7 @@ const itemName = (l) =>
 const describe = (l) =>
   [l.item, l.subCategory, l.accessoriesItem, l.accessoryType, l.size ? `Size ${l.size}` : null, l.colorCode]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 
 const DOC_BADGE = {
   PENDING: 'badge-pending',
@@ -156,12 +156,12 @@ function MaterialCells({ line, set, fabricSpec = false }) {
             {fabricSpec && (
               <>
                 <div style={{ marginTop: 4 }}>
-                  <MasterSelect listCode="GSM" value={line.gsm} currentValue={line.gsm} placeholder="GSM..."
+                  <MasterSelect listCode="GSM" value={line.gsm} currentValue={line.gsm} placeholder="GSM…"
                     aria-label="GSM" onChange={(e) => set({ gsm: e.target.value })} />
                 </div>
                 <div style={{ marginTop: 4 }}>
                   <MasterSelect listCode="FabricContent" value={line.content} currentValue={line.content}
-                    placeholder="Content..." aria-label="Fabric content" onChange={(e) => set({ content: e.target.value })} />
+                    placeholder="Content…" aria-label="Fabric content" onChange={(e) => set({ content: e.target.value })} />
                 </div>
               </>
             )}
@@ -296,7 +296,13 @@ export function PoDocumentForm() {
   function setHeadOrder(e) {
     const next = e.target.value;
     setLines((ls) => ls.map((l) => (!l.orderId || l.orderId === head.orderId ? { ...l, orderId: next } : l)));
-    setHead((h) => ({ ...h, orderId: next }));
+    // The order's container too, unless a different one has been typed.
+    const containerOf = (id) => orders.find((o) => o.id === id)?.containerNo ?? '';
+    setHead((h) => ({
+      ...h,
+      orderId: next,
+      containerNo: !h.containerNo || h.containerNo === containerOf(h.orderId) ? containerOf(next) : h.containerNo,
+    }));
   }
   const addLine = () =>
     setLines((ls) => {
@@ -392,7 +398,7 @@ export function PoDocumentForm() {
           <>
             <button type="button" className="btn" onClick={() => navigate('/purchase-orders')}>Cancel</button>
             <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={save}>
-              {busy ? 'Raising...' : `Raise PO (${lines.length} line${lines.length === 1 ? '' : 's'})`}
+              {busy ? 'Raising…' : `Raise PO (${lines.length} line${lines.length === 1 ? '' : 's'})`}
             </button>
           </>
         }
@@ -405,7 +411,7 @@ export function PoDocumentForm() {
             <Field label="Vendor" required>
               <RecordSelect options={vendors ?? []} loading={vendors === null} getValue={(v) => v.id}
                 getLabel={fmtVendor}
-                placeholder="Select vendor..." value={head.vendorId} onChange={setHeadVendor} />
+                placeholder="Select vendor…" value={head.vendorId} onChange={setHeadVendor} />
             </Field>
             <Field label="PO date"><TextInput type="date" value={head.poDate} onChange={setH('poDate')} /></Field>
             <Field label="For buyer order" hint="Default for every line; a line may name another.">
@@ -533,8 +539,8 @@ function Trail({ history }) {
       <div className="card-body">
         {history.map((h) => (
           <div key={h.id} style={{ fontSize: 13, marginBottom: 6 }}>
-            <span className="code">{h.documentNo}</span> · <strong>{String(h.action).toLowerCase()}</strong>
-            {h.actedByName ? ` by ${h.actedByName}` : ''} · {fmtDateTime(h.actedAt)}
+            <span className="code">{h.documentNo}</span>, <strong>{String(h.action).toLowerCase()}</strong>
+            {h.actedByName ? ` by ${h.actedByName}` : ''}, {fmtDateTime(h.actedAt)}
             {h.remarks && <span className="muted"> - {h.remarks}</span>}
           </div>
         ))}
@@ -566,7 +572,7 @@ function AddressDialog({ initial, onCancel, onSave }) {
         <>
           <button type="button" className="btn" onClick={onCancel}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={busy || address.trim().length < 3} onClick={save}>
-            {busy ? 'Saving...' : 'Save'}
+            {busy ? 'Saving…' : 'Save'}
           </button>
         </>
       }>
@@ -607,7 +613,7 @@ export function CloseLineDialog({ line, onCancel, onDone }) {
         <>
           <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="button" className="btn btn-danger" disabled={busy || reason.trim().length < 3} onClick={go}>
-            {busy ? 'Closing...' : 'Close PO line'}
+            {busy ? 'Closing…' : 'Close PO line'}
           </button>
         </>
       }>
@@ -687,7 +693,7 @@ export function PoDocumentDetail() {
   }
 
   if (error) return <Alert kind="error">{error}</Alert>;
-  if (!doc) return <div className="card"><div className="loading-row"><Spinner label="Loading purchase order..." /></div></div>;
+  if (!doc) return <div className="card"><div className="loading-row"><Spinner label="Loading purchase order…" /></div></div>;
 
   const canDecide = can('PURCHASE_ORDER.APPROVE') && doc.pendingLines > 0;
   const canEditLines = can('PURCHASE_ORDER.EDIT');
@@ -711,7 +717,7 @@ export function PoDocumentDetail() {
                   onClick={() => act(() => poApi.approveDocument(doc.id, {}), 'Every pending line approved.')}>
                   Approve all ({doc.pendingLines})
                 </button>
-                <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setRejecting(true)}>Reject all</button>
+                <button type="button" className="btn btn-danger-hover" disabled={busy} onClick={() => setRejecting(true)}>Reject all</button>
               </>
             )}
           </>
@@ -722,7 +728,7 @@ export function PoDocumentDetail() {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
           <span>{doc.vendor?.vendorName} <DocStatus status={doc.status} /></span>
-          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>{doc.lineCount} line(s) · total ₹ {money(doc.totalAmount)}</span>
+          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>{doc.lineCount} line(s), total ₹ {money(doc.totalAmount)}</span>
         </div>
         <div className="card-body">
           <div className="form-grid detail-grid">
@@ -760,7 +766,7 @@ export function PoDocumentDetail() {
                 <tr key={l.id} className="clickable" onClick={() => navigate(`/purchase-orders/${l.id}`)}>
                   <td className="code">{l.poId}</td>
                   <td><strong>{itemName(l)}</strong></td>
-                  <td>{[l.colorCode, l.size ? `Size ${l.size}` : null].filter(Boolean).join(' · ') || '-'}</td>
+                  <td>{[l.colorCode, l.size ? `Size ${l.size}` : null].filter(Boolean).join(', ') || '-'}</td>
                   <td>{l.uom}</td>
                   <td className="num">{qty(l.orderQty)}</td>
                   <td className="num">
@@ -846,7 +852,7 @@ export function PoDocumentDetail() {
                       <td className="code">{l.poId}</td>
                       <td>
                         <strong>{itemName(l)}</strong>
-                        {l.colorCode && <span className="faint"> · {l.colorCode}</span>}
+                        {l.colorCode && <span className="faint">, {l.colorCode}</span>}
                       </td>
                       <td className="num">{qty(g.receivingQty)} {g.uom}</td>
                       <td>{g.reversed ? <span className="badge badge-inactive">reversed</span> : ''}</td>
@@ -924,7 +930,7 @@ export function PoDocumentPrint() {
   const navigate = useNavigate();
   const { doc: p, error } = useDoc(poApi.printDocument, id);
   if (error) return <Alert kind="error">{error}</Alert>;
-  if (!p) return <Spinner label="Preparing..." />;
+  if (!p) return <Spinner label="Preparing…" />;
 
   /*
     THE SAME SHEET THE SINGLE-ITEM PO PRINTS.
@@ -1005,7 +1011,7 @@ export function QuotationDocumentForm() {
           <>
             <button type="button" className="btn" onClick={() => navigate('/quotations')}>Cancel</button>
             <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={save}>
-              {busy ? 'Saving...' : `Record quote (${lines.length} item${lines.length === 1 ? '' : 's'})`}
+              {busy ? 'Saving…' : `Record quote (${lines.length} item${lines.length === 1 ? '' : 's'})`}
             </button>
           </>
         }
@@ -1016,7 +1022,7 @@ export function QuotationDocumentForm() {
           <div className="form-grid">
             <Field label="Vendor" required>
               <RecordSelect options={vendors ?? []} loading={vendors === null} getValue={(v) => v.id} getLabel={fmtVendor}
-                placeholder="Select vendor..." value={head.vendorId} onChange={setH('vendorId')} />
+                placeholder="Select vendor…" value={head.vendorId} onChange={setH('vendorId')} />
             </Field>
             <Field label="Date"><TextInput type="date" value={head.quotationDate} onChange={setH('quotationDate')} /></Field>
             <Field label="For buyer order">
@@ -1087,7 +1093,7 @@ export function QuotationDocumentDetail() {
   }
 
   if (error) return <Alert kind="error">{error}</Alert>;
-  if (!doc) return <div className="card"><div className="loading-row"><Spinner label="Loading quotation..." /></div></div>;
+  if (!doc) return <div className="card"><div className="loading-row"><Spinner label="Loading quotation…" /></div></div>;
   const canDecide = can('VENDOR_QUOTATION.APPROVE') && doc.pendingLines > 0;
 
   return (
@@ -1103,7 +1109,7 @@ export function QuotationDocumentDetail() {
                   onClick={() => act(() => quotationsApi.approveDocument(doc.id, {}), 'Every pending item approved.')}>
                   Approve all ({doc.pendingLines})
                 </button>
-                <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setRejecting(true)}>Reject all</button>
+                <button type="button" className="btn btn-danger-hover" disabled={busy} onClick={() => setRejecting(true)}>Reject all</button>
               </>
             )}
           </>
@@ -1117,7 +1123,7 @@ export function QuotationDocumentDetail() {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
           <span>{doc.vendor?.vendorName} <DocStatus status={doc.status} /></span>
-          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>{doc.lineCount} item(s) · ₹ {money(doc.totalAmount)}</span>
+          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>{doc.lineCount} item(s), ₹ {money(doc.totalAmount)}</span>
         </div>
         <div className="card-body">
           <div className="form-grid detail-grid">
@@ -1322,7 +1328,7 @@ export function GrnDocumentForm() {
           <>
             <button type="button" className="btn" onClick={() => navigate(gatePassId ? `/gate-passes/${gatePassId}` : '/grns')}>Cancel</button>
             <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={save}>
-              {busy ? 'Posting...' : `Post receipt (${lines.length} item${lines.length === 1 ? '' : 's'})`}
+              {busy ? 'Posting…' : `Post receipt (${lines.length} item${lines.length === 1 ? '' : 's'})`}
             </button>
           </>
         }
@@ -1334,7 +1340,7 @@ export function GrnDocumentForm() {
           <div className="form-grid">
             <Field label="Vendor" required>
               <RecordSelect options={vendors ?? []} loading={vendors === null} getValue={(v) => v.id} getLabel={fmtVendor}
-                placeholder="Select vendor..." value={head.vendorId}
+                placeholder="Select vendor…" value={head.vendorId}
                 onChange={(e) => { setHead((h) => ({ ...h, vendorId: e.target.value })); setLines([blankGrnLine()]); setPreviews({}); }} />
             </Field>
             <Field label="Bill / challan no" required><TextInput value={head.billNo} maxLength={60} onChange={setH('billNo')} /></Field>
@@ -1413,11 +1419,11 @@ function GrnLineCard({ index, line: l, bad, options, loading, showVendor, po, ca
           <Field label="PO line" required className="span-2">
             <RecordSelect options={options} loading={loading} getValue={(x) => x.id}
               getLabel={(x) => `${x.poId}${showVendor ? ` - ${x.vendor.vendorName}` : ''} - ${describe(x)} - ${qty(x.pendingQty)} ${x.uom} pending`}
-              placeholder="Select the PO line..." value={l.purchaseOrderId}
+              placeholder="Select the PO line…" value={l.purchaseOrderId}
               onChange={(e) => onPickPo(e.target.value)} />
           </Field>
           <Field label={`Receiving qty${uom ? ` (${uom})` : ''}`} required
-            hint={p ? `PO ${qty(p.purchaseOrder.orderQty)} · received ${qty(p.purchaseOrder.receivedQty)}` : undefined}>
+            hint={p ? `PO ${qty(p.purchaseOrder.orderQty)}, received ${qty(p.purchaseOrder.receivedQty)}` : undefined}>
             <TextInput type="number" min="0" step="any" value={l.receivingQty} onChange={(e) => setLine({ receivingQty: e.target.value })} />
           </Field>
           <Field label="Inventory rate">
@@ -1431,7 +1437,7 @@ function GrnLineCard({ index, line: l, bad, options, loading, showVendor, po, ca
               <span>
                 {p.item.exists ? p.item.itemCode : `${p.item.itemCode} (new)`}
                 {p.item.balances.length > 0 && (
-                  <span className="faint"> · on hand {p.item.balances.map((b) => `${qty(b.qty)} at ${b.location}`).join(', ')}</span>
+                  <span className="faint">, on hand {p.item.balances.map((b) => `${qty(b.qty)} at ${b.location}`).join(', ')}</span>
                 )}
               </span>
             </Field>
@@ -1498,7 +1504,7 @@ export function GrnDocumentDetail() {
   const navigate = useNavigate();
   const { doc, error } = useDoc(grnApi.getDocument, id);
   if (error) return <Alert kind="error">{error}</Alert>;
-  if (!doc) return <div className="card"><div className="loading-row"><Spinner label="Loading receipt..." /></div></div>;
+  if (!doc) return <div className="card"><div className="loading-row"><Spinner label="Loading receipt…" /></div></div>;
   return (
     <>
       <PageHeader
@@ -1507,10 +1513,10 @@ export function GrnDocumentDetail() {
       />
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
-          <span>{doc.vendor?.vendorName} · bill {doc.billNo}</span>
+          <span>{doc.vendor?.vendorName}, bill {doc.billNo}</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            {doc.lineCount} line(s) · {doc.rollCount} roll(s) · ₹ {money(doc.totalAmount)}
-            {doc.invoiceTotal ? ` · invoice ₹ ${money(doc.invoiceTotal)}` : ''}
+            {doc.lineCount} line(s), {doc.rollCount} roll(s), ₹ {money(doc.totalAmount)}
+            {doc.invoiceTotal ? `, invoice ₹ ${money(doc.invoiceTotal)}` : ''}
           </span>
         </div>
         <div className="card-body">
@@ -1536,7 +1542,7 @@ export function GrnDocumentDetail() {
                   <td className="code">
                     <Link to={`/purchase-orders/${l.purchaseOrder?.id}`} onClick={(e) => e.stopPropagation()}>{l.purchaseOrder?.poId}</Link>
                   </td>
-                  <td>{[l.item, l.purchaseOrder?.subCategory, l.purchaseOrder?.accessoriesItem, l.purchaseOrder?.accessoryType, l.purchaseOrder?.colorCode].filter(Boolean).join(' · ')}</td>
+                  <td>{[l.item, l.purchaseOrder?.subCategory, l.purchaseOrder?.accessoriesItem, l.purchaseOrder?.accessoryType, l.purchaseOrder?.colorCode].filter(Boolean).join(', ')}</td>
                   <td className="num">{qty(l.receivingQty)} {l.uom}</td>
                   <td className="num">{money(l.inventoryRate)}</td>
                   <td className="num">{money(l.amount)}</td>

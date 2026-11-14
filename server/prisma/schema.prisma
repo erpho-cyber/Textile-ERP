@@ -4480,14 +4480,13 @@ model CuttingChallan {
   styleId String     @map("style_id") @db.Uuid
   style   Style      @relation(fields: [styleId], references: [id], onDelete: Restrict)
 
-  /// THE APPROVED PLANNING VERSION THIS CHALLAN IS RAISED AGAINST.
+  /// THE APPROVED PLANNING VERSION THIS CHALLAN IS RAISED AGAINST, if any.
   ///
-  /// Required, and required to be approved: the whole point of the document is
-  /// that cutting draws against an authorised plan rather than against a
-  /// telephone call. `assertPlanApproved()` checks the state; the foreign key
-  /// only guarantees the plan exists.
-  planningId     String        @map("planning_id") @db.Uuid
-  planning       Planning      @relation(fields: [planningId], references: [id], onDelete: Restrict)
+  /// Optional: a requirement may be raised before planning is done. When one
+  /// is named it has to be approved - `resolveApprovedPlan()` checks the state;
+  /// the foreign key only guarantees the plan exists.
+  planningId     String?       @map("planning_id") @db.Uuid
+  planning       Planning?     @relation(fields: [planningId], references: [id], onDelete: Restrict)
   /// The Plan Approval version that authorised that plan, where the office
   /// works through one. Null where the plan itself carries the approval.
   planApprovalId String?       @map("plan_approval_id") @db.Uuid
@@ -4495,6 +4494,11 @@ model CuttingChallan {
 
   containerNo String?   @map("container_no") @db.VarChar(40)
   requiredBy  DateTime? @map("required_by") @db.Date
+
+  /// Who the material is to be issued to - the cutting contractor or master.
+  /// Typed or picked from the Cutting employees; the Fabric Issue raised
+  /// against a line starts from it.
+  issueToName String? @map("issue_to_name") @db.VarChar(120)
 
   /// Fulfilment status of the challan as a whole, derived from its lines by
   /// `recomputeFulfilment()` and never typed.

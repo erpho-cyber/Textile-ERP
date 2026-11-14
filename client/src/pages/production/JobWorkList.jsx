@@ -175,7 +175,7 @@ export default function JobWorkList() {
             type="button"
             className={`btn ${active === p.process ? 'btn-primary' : ''}`}
             onClick={() => selectProcess(p.process)}
-            title={`${p.documentName} · ${p.vendorLabel} · ${p.lossLabel}`}
+            title={`${p.documentName}, ${p.vendorLabel}, ${p.lossLabel}`}
           >
             {p.label}
           </button>
@@ -189,7 +189,7 @@ export default function JobWorkList() {
               <TextInput
                 id="jw-search"
                 type="search"
-                placeholder="Search job no, color, content, construction..."
+                placeholder="Search job no, color, content, construction…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -235,7 +235,7 @@ export default function JobWorkList() {
               {list.loading && (
                 <tr>
                   <td colSpan={cols.colSpan} className="loading-row">
-                    <Spinner label="Loading job work..." />
+                    <Spinner label="Loading job work…" />
                   </td>
                 </tr>
               )}
@@ -275,7 +275,7 @@ export default function JobWorkList() {
                       <td className="num">
                         {j.shrinkagePctDisplay}%
                         <div className="faint">
-                          {j.meta.lossLabel.toLowerCase()} · {j.standardShrinkagePctDisplay}% allowed
+                          {j.meta.lossLabel.toLowerCase()}, {j.standardShrinkagePctDisplay}% allowed
                         </div>
                       </td>
                     )}
@@ -310,7 +310,7 @@ export default function JobWorkList() {
               setCreating(false);
               setBanner({
                 kind: 'success',
-                text: `${saved.dyeIssueNo} raised — ${saved.meta.label.toLowerCase()} at ${saved.vendor?.vendorName}.`,
+                text: `${saved.dyeIssueNo} raised: ${saved.meta.label.toLowerCase()} at ${saved.vendor?.vendorName}.`,
               });
               navigate(`/job-works/${saved.id}`);
             }}

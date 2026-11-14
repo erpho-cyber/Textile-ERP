@@ -49,7 +49,7 @@ export default function RankedBars({ chart, emptyText = 'Nothing to chart for th
     chart.max != null
       ? Number(chart.max)
       : niceCeil(Math.max(0, ...bars.flatMap((b) => [Number(b.value), b.marker != null ? Number(b.marker) : 0])));
-  const scaleText = chart.unit === '%' ? `Bars run 0–${max}%` : `Bars run 0–${max} ${chart.unit ?? ''}`.trim();
+  const scaleText = chart.unit === '%' ? `Bars run from 0 to ${max}%` : `Bars run from 0 to ${max} ${chart.unit ?? ''}`.trim();
   const at = (v) => (max > 0 ? Math.min(Math.max((Number(v) / max) * 100, 0), 100) : 0);
 
   return (
@@ -84,7 +84,7 @@ export default function RankedBars({ chart, emptyText = 'Nothing to chart for th
                 <tr key={b.label}>
                   <td>{b.label}</td>
                   <td className="num">{b.display}</td>
-                  {hasMarker && <td className="num">{b.marker != null ? `${b.marker}${chart.unit === '%' ? '%' : ''}` : '—'}</td>}
+                  {hasMarker && <td className="num">{b.marker != null ? `${b.marker}${chart.unit === '%' ? '%' : ''}` : '-'}</td>}
                   <td>{b.sub}</td>
                 </tr>
               ))}
@@ -104,12 +104,12 @@ export default function RankedBars({ chart, emptyText = 'Nothing to chart for th
           <div className="bar-chart">
             {bars.map((b) => {
               const bad = b.tone === 'bad';
-              const sub = bad ? `Over · ${b.sub ?? ''}` : b.sub;
+              const sub = bad ? `Over, ${b.sub ?? ''}` : b.sub;
               return (
                 <div
                   key={b.label}
                   className="bar-row"
-                  title={`${b.label}: ${b.display}${sub ? ` · ${sub}` : ''}`}
+                  title={`${b.label}: ${b.display}${sub ? `, ${sub}` : ''}`}
                 >
                   <span className="bar-label">{b.label}</span>
                   <span className="bar-track rb-track">

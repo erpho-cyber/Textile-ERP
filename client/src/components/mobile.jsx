@@ -81,7 +81,7 @@ export function PickerList({
   onSelect,
   getId = (i) => i.id,
   render,
-  searchPlaceholder = 'Search or scan...',
+  searchPlaceholder = 'Search or scan…',
   searchKeys = [],
   emptyMessage = 'Nothing to choose from.',
   onScan,
@@ -116,7 +116,7 @@ export function PickerList({
         }}
       />
 
-      {loading && <div className="picker-empty muted">Loading...</div>}
+      {loading && <div className="picker-empty muted">Loading…</div>}
 
       {!loading && filtered.length === 0 && (
         <div className="picker-empty muted">{needle ? 'Nothing matches that.' : emptyMessage}</div>
@@ -242,11 +242,13 @@ export function QtyStepper({
         )}
       </div>
 
-      {available !== undefined && available !== null && (
+      {/* Over the limit with an error from the caller: the error says why, so
+          the generic "only N" line would only repeat it. */}
+      {available !== undefined && available !== null && !(over && error) && (
         <div className={`qty-available ${over ? 'qty-available-over' : ''}`}>
           {over ? 'Only ' : 'Available: '}
           <strong>{fmtNum(available, { decimals: 2 })}</strong> {uom}
-          {over && ' — this is more than that.'}
+          {over && ', less than you entered.'}
         </div>
       )}
       {hint && !error && !over && <div className="hint">{hint}</div>}
@@ -282,7 +284,7 @@ export function BigButton({ children, onClick, kind = 'primary', disabled, busy,
       onClick={onClick}
       disabled={disabled || busy}
     >
-      {busy ? 'Working...' : children}
+      {busy ? 'Working…' : children}
     </button>
   );
 }

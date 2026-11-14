@@ -130,7 +130,7 @@ export default function JobWorkForm({ processes = [], onSaved, onCancel }) {
     form.watch('content'),
     gsm && `${gsm} GSM`,
     form.watch('uom'),
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 
   useEffect(() => {
     fiApi.rolls({ includeEmpty: 'true' }).then(setRolls).catch(loadFailed(setRolls, 'rolls'));
@@ -283,15 +283,15 @@ export default function JobWorkForm({ processes = [], onSaved, onCancel }) {
       onDismissBanner={() => setBanner('')}
       busy={busy}
       submitLabel={meta ? `Raise ${meta.label.toLowerCase()} job` : 'Raise job'}
-      busyLabel="Raising..."
+      busyLabel="Raising…"
       onCancel={onCancel}
       footerNote={
-        preview?.nextJobNo ? `Will be numbered ${preview.nextJobNo} — the ${meta?.label.toLowerCase()} series.` : undefined
+        preview?.nextJobNo ? `Will be numbered ${preview.nextJobNo}, the ${meta?.label.toLowerCase()} series.` : undefined
       }
     >
       {meta && (
         <Alert kind="info">
-          <strong>{meta.documentName}</strong> — goes to a {meta.vendorLabel.toLowerCase()}, and its
+          <strong>{meta.documentName}</strong> goes to a {meta.vendorLabel.toLowerCase()}, and its
           loss is measured as <strong>{meta.lossLabel.toLowerCase()}</strong>.
         </Alert>
       )}
@@ -312,7 +312,7 @@ export default function JobWorkForm({ processes = [], onSaved, onCancel }) {
         <div className="card-header">
           <span>Rolls going out</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            {rollLines.filter((l) => l.rollId).length} roll(s) · {fmtNum(qty)}{' '}
+            {rollLines.filter((l) => l.rollId).length} roll(s), {fmtNum(qty)}{' '}
             {form.watch('uom') || preview?.roll?.uom || ''} in total
           </span>
         </div>
@@ -336,7 +336,7 @@ export default function JobWorkForm({ processes = [], onSaved, onCancel }) {
                       getValue={(r) => r.id}
                       getLabel={(r) => r.label}
                       aria-label="Roll"
-                      placeholder="Choose a roll..."
+                      placeholder="Choose a roll…"
                       value={l.rollId}
                       onChange={(e) => setRollLine(l.key, { rollId: e.target.value })}
                     />
@@ -422,7 +422,7 @@ export default function JobWorkForm({ processes = [], onSaved, onCancel }) {
             required
             options={vendors}
             getLabel={fmtVendor}
-            placeholder={`Choose a ${meta?.vendorCategory?.toLowerCase() ?? ''} vendor...`}
+            placeholder={`Choose a ${meta?.vendorCategory?.toLowerCase() ?? ''} vendor…`}
             hint="Only vendors of the right category are offered."
           />
           <RHFRecordSelect
@@ -430,7 +430,7 @@ export default function JobWorkForm({ processes = [], onSaved, onCancel }) {
             name="fabricIssueId"
             label="Fabric issue"
             options={issues}
-            getLabel={(i) => `${i.issueNo} — ${fmtNum(i.fabricQtyIssued)} ${i.uom}`}
+            getLabel={(i) => `${i.issueNo}, ${fmtNum(i.fabricQtyIssued)} ${i.uom}`}
             disabled={!rollId}
             placeholder={rollId ? 'No fabric issue reference' : 'Choose a roll first'}
             noOptionsLabel={
@@ -463,9 +463,9 @@ export default function JobWorkForm({ processes = [], onSaved, onCancel }) {
         <FieldGroup title="Fabric" hint="as recorded on the roll">
           {/* Not dropdowns: these belong to the roll, and a second copy here
               that anybody could change would drift from it. */}
-          <Field label="Color · Content · GSM · UOM" className="span-2">
+          <Field label="Color / Content / GSM / UOM" className="span-2">
             <div style={{ padding: '6px 0' }}>
-              {fabricLine || <span className="faint">Choose a roll — these come from it.</span>}
+              {fabricLine || <span className="faint">Choose a roll. These come from it.</span>}
             </div>
           </Field>
           <CollapsibleField label="Remark" className="span-2">
@@ -474,7 +474,7 @@ export default function JobWorkForm({ processes = [], onSaved, onCancel }) {
         </FieldGroup>
       </div>
 
-      {previewing && !preview && <Spinner label="Calculating..." />}
+      {previewing && !preview && <Spinner label="Calculating…" />}
 
       {preview && (
         <div style={{ marginTop: 18 }}>

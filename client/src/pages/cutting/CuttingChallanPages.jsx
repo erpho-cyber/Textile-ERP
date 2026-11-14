@@ -23,12 +23,13 @@
  * ---------------------------------------------------------------------------
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useResourceList } from '../../hooks/useResourceList.js';
 import {
   cuttingChallans as ccApi,
+  employees as employeesApi,
   orders as ordersApi,
   plannings as planningsApi,
   styles as stylesApi,
@@ -52,6 +53,8 @@ import {
 import { StateBadge } from '../../components/workflow.jsx';
 import { fmtDate, fmtEnum, fmtNum, todayInput, fmtOrder } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
+import { inDepartment } from '../../utils/employees.js';
+import { Detail, DetailGrid } from '../shared/Detail.jsx';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
@@ -161,10 +164,7 @@ export function CuttingChallanList() {
       {list.loading ? (
         <Spinner label="Loading challans" />
       ) : list.rows.length === 0 ? (
-        <EmptyState
-          title="No cutting challans"
-          message="A challan is raised against an approved plan, before fabric is issued."
-        />
+        <EmptyState title="No cutting challans" />
       ) : (
         <TableWrap>
           <table className="data">
@@ -178,6 +178,7 @@ export function CuttingChallanList() {
                 <th className="num">Required</th>
                 <th className="num">Issued</th>
                 <th className="num">Outstanding</th>
+                <th>Issued to</th>
                 <th>State</th>
               </tr>
             </thead>
@@ -192,6 +193,7 @@ export function CuttingChallanList() {
                   <td className="num">{fmtNum(r.totals?.requiredQty)}</td>
                   <td className="num">{fmtNum(r.totals?.issuedQty)}</td>
                   <td className="num">{fmtNum(r.totals?.outstandingQty)}</td>
+                  <td>{r.issueToName ?? '-'}</td>
                   <td>
                     <StateBadge state={r.workflowState} />
                   </td>
@@ -236,18 +238,29 @@ function CreateChallanModal({ onClose, onSaved }) {
   const [containerNo, setContainerNo] = useState('');
   const [challanDate, setChallanDate] = useState(todayInput());
   const [requiredBy, setRequiredBy] = useState('');
+  const [issueToName, setIssueToName] = useState('');
+  const [employees, setEmployees] = useState([]);
   const [remarks, setRemarks] = useState('');
 
   const [lines, setLines] = useState([blankLine()]);
+  const issueToListId = useId();
+
+  useEffect(() => {
+    employeesApi.options().then(setEmployees).catch(loadFailed(setEmployees, 'employees'));
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    // options(), not list(): it carries each order's container (see
+    // withContainers in buyerOrder.service.js) for the Container field.
     ordersApi
-      .list({ pageSize: 100 })
+      .options()
       .then((r) => setOrderOptions(Array.isArray(r) ? r : (r?.rows ?? [])))
       .catch(loadFailed(setOrderOptions, 'orders'));
   }, []);
+  /** The container last filled in from an order, so a typed one is never replaced. */
+  const autoContainer = useRef('');
 
   // Only APPROVED plans may be drawn against — the server refuses anything
   // else, so the picker must not offer it.
@@ -289,13 +302,24 @@ function CreateChallanModal({ onClose, onSaved }) {
   const [prefillNote, setPrefillNote] = useState('');
 
   useEffect(() => {
-    if (!planningId) return undefined;
+    if (!orderId) return undefined;
 
     let cancelled = false;
     setPrefillNote('');
 
-    planningsApi
-      .get(planningId)
+    // The plan is optional. Without one, the order itself says the style and
+    // how many pieces - the same explosion, for the whole order.
+    const order = orderOptions.find((o) => o.id === orderId);
+    const source = planningId
+      ? planningsApi.get(planningId)
+      : Promise.resolve({
+          style: order?.style,
+          styleId: order?.styleId,
+          plannedQty: order?.orderQty,
+          planNo: order?.orderNo ?? 'the order',
+        });
+
+    source
       .then(async (plan) => {
         if (cancelled) return;
         const style = plan.style?.id ?? plan.styleId;
@@ -351,7 +375,9 @@ function CreateChallanModal({ onClose, onSaved }) {
       });
 
     return () => { cancelled = true; };
-  }, [planningId]);
+    // `orderOptions` is only read for the chosen order's style and quantity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planningId, orderId]);
 
   const setLine = (i, patch) =>
     setLines((cur) => cur.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
@@ -364,9 +390,10 @@ function CreateChallanModal({ onClose, onSaved }) {
         challanDate,
         orderId,
         styleId: styleId || undefined,
-        planningId,
+        planningId: planningId || null,
         containerNo: containerNo || null,
         requiredBy: requiredBy || null,
+        issueToName: issueToName.trim() || null,
         remarks: remarks || null,
         lines: lines
           .filter((l) => l.itemCategory && l.uom && Number(l.requiredQty) > 0)
@@ -389,7 +416,7 @@ function CreateChallanModal({ onClose, onSaved }) {
   }
 
   const usable = lines.filter((l) => Number(l.requiredQty) > 0).length;
-  const ready = orderId && planningId && usable > 0;
+  const ready = orderId && usable > 0;
 
   return (
     <Modal
@@ -418,6 +445,9 @@ function CreateChallanModal({ onClose, onSaved }) {
               const o = orderOptions.find((x) => x.id === e.target.value);
               setStyleId(o?.style?.id ?? o?.styleId ?? '');
               setPlanningId('');
+              const auto = o?.containerNo ?? '';
+              setContainerNo((c) => (!c || c === autoContainer.current ? auto : c));
+              autoContainer.current = auto;
             }}
             // RecordSelect keys on getValue(o) — default o.id. Passing
             // {value,label} objects gave every option an undefined key.
@@ -440,23 +470,13 @@ function CreateChallanModal({ onClose, onSaved }) {
           The Order form already does this for its Style field ("Pick a buyer
           first - styles belong to a buyer"); this is the same courtesy.
         */}
-        <Field
-          label="Planning version"
-          required
-          hint={
-            !orderId
-              ? 'Choose an order first - plans belong to an order.'
-              : planOptions.length === 0
-                ? 'This order has no approved plan yet. A plan must be approved before cutting can be raised against it.'
-                : 'Only approved plans can be drawn against.'
-          }
-        >
+        <Field label="Planning version (optional)">
           <RecordSelect
             value={planningId}
             onChange={(e) => setPlanningId(e.target.value)}
             options={planOptions}
             disabled={!orderId}
-            placeholder={orderId ? 'Select an approved plan...' : 'Choose an order first'}
+            placeholder={orderId ? 'No plan' : 'Choose an order first'}
             emptyLabel={orderId ? 'No approved plan for this order' : 'Choose an order first'}
             getValue={(p) => p.id}
             getLabel={(p) => `${p.planNo}${p.containerNo ? ` / ${p.containerNo}` : ''}`}
@@ -466,7 +486,7 @@ function CreateChallanModal({ onClose, onSaved }) {
         {/* Typed, not chosen - and normally not typed here at all: left blank
             the challan inherits the container from the plan it is raised
             against. See planning.service.js for why it is not a master list. */}
-        <Field label="Container" hint="Leave blank to take it from the plan.">
+        <Field label="Container">
           <TextInput
             value={containerNo}
             onChange={(e) => setContainerNo(e.target.value)}
@@ -480,6 +500,23 @@ function CreateChallanModal({ onClose, onSaved }) {
 
         <Field label="Required by">
           <TextInput type="date" value={requiredBy} onChange={(e) => setRequiredBy(e.target.value)} />
+        </Field>
+
+        {/* Pick a Cutting employee or type any name - a contractor need not be
+            on the employee list. */}
+        <Field label="Issue to">
+          <TextInput
+            value={issueToName}
+            onChange={(e) => setIssueToName(e.target.value)}
+            list={issueToListId}
+            maxLength={120}
+            placeholder="Cutting master or contractor"
+          />
+          <datalist id={issueToListId}>
+            {inDepartment(employees, 'Cutting').map((e) => (
+              <option key={e.id} value={e.empName}>{e.empId}</option>
+            ))}
+          </datalist>
         </Field>
 
         <CollapsibleField className="span-2">
@@ -629,7 +666,7 @@ export function CuttingChallanDetail() {
   return (
     <>
       <PageHeader
-        title={`${row.challanNo} — cutting challan`}
+        title={`Cutting challan ${row.challanNo}`}
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/cutting-challans')}>
@@ -685,6 +722,19 @@ export function CuttingChallanDetail() {
 
       <div className="detail-head">
         <StateBadge state={state} />
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-body">
+          <DetailGrid>
+            <Detail label="Date" value={fmtDate(row.challanDate)} />
+            <Detail label="Order" value={row.order?.orderNo ?? '-'} mono />
+            <Detail label="Style" value={row.style?.styleNo ?? '-'} mono />
+            <Detail label="Container" value={row.containerNo ?? '-'} />
+            <Detail label="Required by" value={row.requiredBy ? fmtDate(row.requiredBy) : '-'} />
+            <Detail label="Issue to" value={row.issueToName ?? '-'} />
+          </DetailGrid>
+        </div>
       </div>
 
       {row.closedShort && (
@@ -756,6 +806,7 @@ export function CuttingChallanDetail() {
                   <th>Issue</th>
                   <th>Date</th>
                   <th>Roll</th>
+                  <th>Issued to</th>
                   <th className="num">Qty</th>
                 </tr>
               </thead>
@@ -766,6 +817,7 @@ export function CuttingChallanDetail() {
                       <td>{fi.issueNo}</td>
                       <td>{fmtDate(fi.issueDate)}</td>
                       <td>{fi.roll?.rollNo ?? '-'}</td>
+                      <td>{fi.issuedToName ?? '-'}</td>
                       <td className="num">{fmtNum(fi.fabricQtyIssued)} {fi.uom}</td>
                     </tr>
                   )),
@@ -816,7 +868,7 @@ export function CuttingChallanDetail() {
         >
           <p className="hint">
             The outstanding quantity is abandoned deliberately and no further fabric can be issued
-            against it. This is a decision on the record — say why.
+            against it. This is a decision on the record, so say why.
           </p>
           <Field label="Reason" required>
             <TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />

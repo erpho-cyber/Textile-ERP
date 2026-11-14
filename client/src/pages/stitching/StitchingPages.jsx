@@ -261,7 +261,7 @@ export function StitchingDetail() {
     load();
   }, [load]);
 
-  if (loading && !row) return <Spinner label="Loading stitching record..." />;
+  if (loading && !row) return <Spinner label="Loading stitching record…" />;
   if (!row) return <Alert kind="error">{banner?.text ?? 'Stitching record not found'}</Alert>;
 
   async function remove() {
@@ -501,7 +501,7 @@ function RecordModal({ ctx, existing, initialUnit, onClose, onSaved }) {
 
         {locked ? (
           <Field label="Order No / Style No">
-            <div className="unit-fact">{existing.order?.orderNo} · {existing.style?.styleNo}</div>
+            <div className="unit-fact">{existing.order?.orderNo} / {existing.style?.styleNo}</div>
           </Field>
         ) : (
           <OrderStylePicker

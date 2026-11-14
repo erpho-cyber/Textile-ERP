@@ -106,7 +106,7 @@ function companyOf(doc) {
     line:
       [address, stateName && stateCode ? `${stateName} (${stateCode})` : null]
         .filter(Boolean)
-        .join(' · ') || COMPANY.line,
+        .join(', ') || COMPANY.line,
     gstin: gstin ?? COMPANY.gstin,
     phone: phone ?? COMPANY.phone,
   };
@@ -146,7 +146,7 @@ export default function DocumentPrint() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Preparing the document..." />
+          <Spinner label="Preparing the document…" />
         </div>
       </div>
     );
@@ -174,7 +174,9 @@ export default function DocumentPrint() {
           (PO) or posted (challan).
         */}
         {doc.printable === false && doc.printWarning && (
-          <div className="print-draft-watermark">DRAFT — {doc.printWarning}</div>
+          <div className="print-draft-watermark">
+            {doc.reversedAt ? 'REVERSED' : 'DRAFT'}: {doc.printWarning}
+          </div>
         )}
 
         {kind === 'purchase-order' && <PurchaseOrderBody doc={doc} />}
@@ -204,7 +206,10 @@ function Header({ doc }) {
   const number =
     doc.dispatchNo ?? doc.invoiceNo ?? doc.poId ?? doc.gatePassNo ?? doc.grnNo ?? doc.jobNo ?? doc.challanNo ?? '';
   const date =
-    doc.dispatchDate ?? doc.invoiceDate ?? doc.poDate ?? doc.gatePassDate ?? doc.grnDate ?? doc.issueDate ?? doc.printedAt;
+    doc.dispatchDate ?? doc.invoiceDate ?? doc.poDate ?? doc.gatePassDate ?? doc.grnDate ?? doc.issueDate
+    // The cutting challan dates itself challanDate; without this its header
+    // printed the day it was printed, not the day it was raised.
+    ?? doc.challanDate ?? doc.printedAt;
 
   return (
     <div className="print-header">
@@ -322,7 +327,7 @@ function PoRowReferences({ line, perLine, containerPerLine }) {
     containerPerLine && line.containerNo && `Container ${line.containerNo}`,
   ].filter(Boolean);
   if (!parts.length) return null;
-  return <div className="po-item-note">{parts.join(' · ')}</div>;
+  return <div className="po-item-note">{parts.join(', ')}</div>;
 }
 
 /**
@@ -408,6 +413,8 @@ function PurchaseOrderBody({ doc }) {
             packing list, which is how a delivery weeks later is matched back
             to the container it was ordered against. */}
         <PoMeta label="Container No" value={containerPerLine ? null : doc.references?.containerNo} />
+        {/* The vendor's quotation this PO accepts - how the mill matches it to its offer. */}
+        <PoMeta label="Quotation ref" value={doc.references?.quotationNo} />
         <PoMeta label="Deliver by" value={doc.deliveryDate ? fmtDate(doc.deliveryDate) : null} />
         <PoMeta label="Payment" value={doc.paymentTerms} />
       </div>
@@ -508,7 +515,7 @@ export function PurchaseOrderSheet({ doc }) {
     <article className="print-sheet">
       <Header doc={doc} />
       {doc.printable === false && doc.printWarning && (
-        <div className="print-draft-watermark">DRAFT — {doc.printWarning}</div>
+        <div className="print-draft-watermark">DRAFT: {doc.printWarning}</div>
       )}
       <PurchaseOrderBody doc={doc} />
       <Signatures names={doc.signatures ?? ['Prepared By', 'Checked By', 'Authorised By']} />
@@ -533,6 +540,12 @@ function GatePassBody({ doc }) {
         <PrintField label="Status" value={fmtEnum(doc.status)} />
         <PrintField label="Reference document" value={several ? lines.map((l) => l.linkedDocNo).join(', ') : reference.linkedDocNo} />
         <PrintField label="Reference type" value={fmtEnum(reference.kind)} />
+        <PrintField label="Vehicle No" value={doc.vehicleNo} />
+        <PrintField label="Driver" value={doc.driverName} />
+        <PrintField
+          label={doc.type === 'OUTWARD' ? 'Time out' : 'Time in'}
+          value={doc.movementTime ? fmtDateTime(doc.movementTime) : null}
+        />
       </PrintGrid>
 
       <Party title="Party" party={doc.party} />
@@ -558,7 +571,7 @@ function GatePassBody({ doc }) {
               <td>{l.uom}</td>
               <td className="num">{fmtNum(l.qty, { decimals: 4 })}</td>
               <td className="num">
-                {l.receivedQty === null ? '—' : fmtNum(l.receivedQty, { decimals: 4 })}
+                {l.receivedQty === null ? '-' : fmtNum(l.receivedQty, { decimals: 4 })}
               </td>
               <td className="num">{l.variationPctDisplay}%</td>
             </tr>
@@ -572,7 +585,7 @@ function GatePassBody({ doc }) {
           label="Employee"
           value={
             authorisation.employee
-              ? `${authorisation.employee.empName} (${authorisation.employee.empId}) — ${authorisation.employee.designation}`
+              ? `${authorisation.employee.empName} (${authorisation.employee.empId}), ${authorisation.employee.designation}`
               : null
           }
         />
@@ -712,7 +725,9 @@ function GrnBody({ doc }) {
         <PrintField label="PO ID" value={references.poId} />
         <PrintField label="PO date" value={references.poDate ? fmtDate(references.poDate) : null} />
         <PrintField label="Order No" value={references.orderNo} />
+        <PrintField label="Buyer" value={references.buyerName} />
         <PrintField label="Style No" value={references.styleNo} />
+        <PrintField label="Quotation" value={references.quotationNo} />
         <PrintField label="Gate pass" value={references.gatePassNo} />
         <PrintField label="Location" value={fmtEnum(doc.location)} />
       </PrintGrid>
@@ -765,14 +780,18 @@ function GrnBody({ doc }) {
         <PrintField
           label="Tolerance"
           value={(() => {
-            if (line.toleranceBreached) return 'BREACHED — over the permitted excess';
+            if (line.toleranceBreached) return 'BREACHED: over the permitted excess';
             return Number(line.variationPct) < 0
-              ? 'Short receipt — the excess limit applies to over-delivery only'
+              ? 'Short receipt: the excess limit applies to over-delivery only'
               : 'Within the permitted excess';
           })()}
         />
         <PrintField label="Posted by" value={doc.postedByName} />
         <PrintField label="Posted on" value={doc.postedAt ? fmtDateTime(doc.postedAt) : null} />
+        <PrintField
+          label="Reversed"
+          value={doc.reversedAt ? `${fmtDateTime(doc.reversedAt)}${doc.reversedByName ? ` by ${doc.reversedByName}` : ''}` : null}
+        />
       </PrintGrid>
 
       {rolls?.length > 0 && (
@@ -783,6 +802,8 @@ function GrnBody({ doc }) {
               <th className="num">Qty</th>
               <th>UOM</th>
               <th>Color</th>
+              <th>Shade</th>
+              <th>Dye lot</th>
               <th>GSM</th>
               <th className="num">Width</th>
               <th>Location</th>
@@ -795,12 +816,23 @@ function GrnBody({ doc }) {
                 <td className="num">{fmtNum(r.receivedQty, { decimals: 4 })}</td>
                 <td>{r.uom}</td>
                 <td>{r.colorCode ?? '-'}</td>
+                <td>{r.shade ?? '-'}</td>
+                <td>{r.dyeLot ?? '-'}</td>
                 <td>{r.gsm ?? '-'}</td>
                 <td className="num">{r.width ? fmtNum(r.width) : '-'}</td>
                 <td>{r.location ?? '-'}</td>
               </tr>
             ))}
           </tbody>
+          <tfoot>
+            <tr>
+              <td><strong>{rolls.length} roll{rolls.length === 1 ? '' : 's'}</strong></td>
+              <td className="num">
+                <strong>{fmtNum(rolls.reduce((a, r) => a + Number(r.receivedQty || 0), 0), { decimals: 4 })}</strong>
+              </td>
+              <td colSpan={7} />
+            </tr>
+          </tfoot>
         </table>
       )}
 
@@ -834,11 +866,14 @@ function fabricSpec(f) {
     f.content,
     f.count && `Count ${f.count}`,
     f.construction,
-    f.gsm && `${f.gsm} GSM`,
+    // Stored as "320 GSM" on most rolls; "320" alone on a few.
+    f.gsm && (/gsm/i.test(String(f.gsm)) ? f.gsm : `${f.gsm} GSM`),
     f.width && `Width ${fmtNum(f.width)}`,
+    f.shade && `Shade ${f.shade}`,
+    f.dyeLot && `Lot ${f.dyeLot}`,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 }
 
 /** Us, as the sender. */
@@ -977,6 +1012,7 @@ function JobWorkBody({ doc }) {
       {/* Returns so far - only once something has come back. */}
       {returned && (
         <div className="po-meta">
+          <PoMeta label="Expected back" value={line.expectedReturnQty ? `${fmtNum(line.expectedReturnQty, { decimals: 4 })} ${line.uom}` : null} />
           <PoMeta label="Qty returned" value={`${fmtNum(line.receivedQty, { decimals: 4 })} ${line.uom}`} />
           <PoMeta label={`${line.lossLabel} %`} value={`${line.shrinkagePctDisplay}%`} />
           <PoMeta label="Allowed %" value={`${line.standardShrinkagePctDisplay}%`} />
@@ -1026,6 +1062,8 @@ function FabricIssueChallanBody({ doc }) {
         <PoMeta label="Delivery date" value={doc.deliveryDate ? fmtDate(doc.deliveryDate) : null} />
         <PoMeta label="Purpose" value={process} />
         <PoMeta label="Job work PO" value={po ? `${po.jobWorkNo} (part ${po.challanSeq})` : null} />
+        <PoMeta label="Cutting challan" value={references.cuttingChallanNo} />
+        <PoMeta label="Sent to" value={line.to} />
         <PoMeta label="Buyer order" value={references.orderNo} />
         <PoMeta label="Buyer" value={references.buyerName} />
         <PoMeta label="Style" value={references.styleNo} />
@@ -1153,7 +1191,9 @@ function CuttingIssueBody({ doc }) {
         <PoMeta label="Buyer order" value={order.orderNo} />
         <PoMeta label="Buyer" value={order.buyerName} />
         <PoMeta label="Style" value={order.styleNo} />
+        <PoMeta label="Color" value={order.colorCode} />
         <PoMeta label="Delivery date" value={order.deliveryDate ? fmtDate(order.deliveryDate) : null} />
+        <PoMeta label="Fabric issue" value={references.fabricIssueNo} />
         <PoMeta label="Plan" value={references.planNo} />
         <PoMeta
           label="Plan approval"
@@ -1185,7 +1225,7 @@ function CuttingIssueBody({ doc }) {
                   references.rollNo && `from roll ${references.rollNo}`,
                 ]
                   .filter(Boolean)
-                  .join(' · ')}
+                  .join(', ')}
               </div>
             </td>
             <td>{line.uom}</td>
@@ -1210,6 +1250,42 @@ function CuttingIssueBody({ doc }) {
           <b>{fmtNum(totalPcs)}</b>
         </div>
       </div>
+
+      {/* What the unit stitches to: the bag's size and finish, from the style. */}
+      {doc.spec && (
+        <div className="po-meta">
+          <PoMeta label="Bag size" value={doc.spec.size ? `${doc.spec.size}${doc.spec.uom ? ` ${doc.spec.uom}` : ''}` : null} />
+          <PoMeta label="Gusset" value={doc.spec.gusset ? `${doc.spec.gusset}${doc.spec.uom ? ` ${doc.spec.uom}` : ''}` : null} />
+          <PoMeta label="Handle drop" value={doc.spec.handleDrop ? `${doc.spec.handleDrop}${doc.spec.uom ? ` ${doc.spec.uom}` : ''}` : null} />
+          <PoMeta label="Closure" value={doc.spec.closure} />
+          <PoMeta label="Print placement" value={doc.spec.printPlacement} />
+          <PoMeta label="Artwork" value={doc.spec.artworkVersion} />
+        </div>
+      )}
+
+      {/* Panel by panel, so the unit can count the bundle part by part. */}
+      {doc.panels?.length > 0 && (
+        <table className="print-table po-items">
+          <thead>
+            <tr>
+              <th>Panel</th>
+              <th>Type</th>
+              <th className="num">Per bag</th>
+              <th className="num">Pieces</th>
+            </tr>
+          </thead>
+          <tbody>
+            {doc.panels.map((p, i) => (
+              <tr key={p.lineNo ?? i}>
+                <td>{p.name}</td>
+                <td>{fmtEnum(p.componentType)}</td>
+                <td className="num">{fmtNum(p.piecesPerBag)}</td>
+                <td className="num">{fmtNum(p.pieces)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       {/* An authorised over-cut prints its authority. A challan that cut more
           than the plan permitted must carry the reason it was allowed to. */}
@@ -1259,9 +1335,10 @@ function CuttingChallanBody({ doc }) {
         <PoMeta label="Challan No" value={doc.challanNo} />
         <PoMeta label="Date" value={fmtDate(doc.challanDate)} />
         <PoMeta label="Required by" value={doc.requiredBy ? fmtDate(doc.requiredBy) : null} />
+        <PoMeta label="Issue to" value={doc.issueToName} />
         <PoMeta label="Buyer order" value={order.orderNo} />
         <PoMeta label="Buyer" value={order.buyerName} />
-        <PoMeta label="Style" value={order.styleNo} />
+        <PoMeta label="Style" value={order.styleDescription ? `${order.styleNo}, ${order.styleDescription}` : order.styleNo} />
         <PoMeta label="Container No" value={order.containerNo} />
         <PoMeta label="Plan" value={references.planNo} />
         <PoMeta
@@ -1274,7 +1351,7 @@ function CuttingChallanBody({ doc }) {
         />
         <PoMeta
           label="Approved by"
-          value={doc.approvedByName ? `${doc.approvedByName}${doc.approvedAt ? ` · ${fmtDate(doc.approvedAt)}` : ''}` : null}
+          value={doc.approvedByName ? `${doc.approvedByName}${doc.approvedAt ? `, ${fmtDate(doc.approvedAt)}` : ''}` : null}
         />
       </div>
 
@@ -1393,9 +1470,11 @@ function CuttingChallanBody({ doc }) {
       <ChallanTerms
         items={[
           `Issue only against this challan and quote ${doc.challanNo} on the issue note.`,
-          references.chain
+          // Planning is optional: only a challan raised against an approved
+          // plan points the store at it.
+          references.approvalNo
             ? `Authority: ${references.chain}. Check the plan approval before issuing.`
-            : 'Check the plan approval before issuing.',
+            : null,
           'Report any shortage against a line rather than issuing a substitute material.',
         ]}
         remarks={doc.remarks}
@@ -1500,8 +1579,8 @@ function DispatchNoteBody({ doc }) {
 
 /** The packing details, box by box: the packing lines this dispatch took. */
 function PackingListBody({ doc }) {
-  const kg = (v) => (v == null ? '—' : fmtNum(v, { decimals: 2 }));
-  const cm = (v) => (v == null ? '—' : fmtNum(v, { decimals: 1 }));
+  const kg = (v) => (v == null ? '-' : fmtNum(v, { decimals: 2 }));
+  const cm = (v) => (v == null ? '-' : fmtNum(v, { decimals: 1 }));
   return (
     <>
       <ShipmentParties doc={doc} />
@@ -1533,15 +1612,15 @@ function PackingListBody({ doc }) {
               <td>{l.name}</td>
               <td>{l.colorCode}</td>
               <td className="num">{fmtNum(l.pcsPerBox, { decimals: 0 })}</td>
-              <td className="nowrap">{l.packing ?? '—'}</td>
+              <td className="nowrap">{l.packing ?? '-'}</td>
               <td className="num">{fmtNum(l.boxes, { decimals: 0 })}</td>
               <td className="num">{fmtNum(l.qty, { decimals: 0 })}</td>
               <td className="num">{kg(l.nwPerBoxKg)}</td>
               <td className="num">{kg(l.gwPerBoxKg)}</td>
               <td className="num">{kg(l.nwKg)}</td>
               <td className="num">{kg(l.gwKg)}</td>
-              <td className="num nowrap">{l.lengthCm == null ? '—' : `${cm(l.lengthCm)} × ${cm(l.widthCm)} × ${cm(l.heightCm)}`}</td>
-              <td className="num">{l.cbm == null ? '—' : fmtNum(l.cbm, { decimals: 3 })}</td>
+              <td className="num nowrap">{l.lengthCm == null ? '-' : `${cm(l.lengthCm)} × ${cm(l.widthCm)} × ${cm(l.heightCm)}`}</td>
+              <td className="num">{l.cbm == null ? '-' : fmtNum(l.cbm, { decimals: 3 })}</td>
             </tr>
           ))}
         </tbody>

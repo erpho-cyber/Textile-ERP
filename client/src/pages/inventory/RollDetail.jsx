@@ -71,7 +71,7 @@ export default function RollDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading roll..." />
+          <Spinner label="Loading roll…" />
         </div>
       </div>
     );
@@ -154,14 +154,14 @@ export default function RollDetail() {
         complete={chain.complete}
         incompleteNote={
           !chain.complete
-            ? 'This roll is not linked all the way back to a buyer order. Rolls seeded from the workbook sometimes are not — the sheet did not record it.'
+            ? 'This roll is not linked all the way back to a buyer order. Rolls seeded from the workbook sometimes are not, because the sheet did not record it.'
             : null
         }
         links={[
           chain.order && {
             label: 'Buyer Order',
             value: chain.order.orderNo,
-            sub: `${chain.order.buyerName ?? ''} · ${chain.order.styleNo ?? ''}`,
+            sub: `${chain.order.buyerName ?? ''}, ${chain.order.styleNo ?? ''}`,
             to: `/orders/${chain.order.id}`,
           },
           chain.quotation && { label: 'Quotation', value: chain.quotation.quotationNo },
@@ -418,7 +418,7 @@ function ShadeDialog({ roll, onCancel, onDone }) {
             Cancel
           </button>
           <button type="button" className="btn btn-primary" onClick={go} disabled={busy}>
-            {busy ? 'Saving...' : 'Save'}
+            {busy ? 'Saving…' : 'Save'}
           </button>
         </>
       }
@@ -490,7 +490,7 @@ function InspectDialog({ roll, onCancel, onDone }) {
             Cancel
           </button>
           <button type="button" className="btn btn-primary" onClick={go} disabled={busy}>
-            {busy ? 'Saving...' : 'Save'}
+            {busy ? 'Saving…' : 'Save'}
           </button>
         </>
       }
@@ -564,7 +564,7 @@ function RelocateDialog({ roll, onCancel, onDone }) {
             Cancel
           </button>
           <button type="button" className="btn btn-primary" onClick={go} disabled={busy || !location}>
-            {busy ? 'Moving...' : 'Move'}
+            {busy ? 'Moving…' : 'Move'}
           </button>
         </>
       }
@@ -573,7 +573,7 @@ function RelocateDialog({ roll, onCancel, onDone }) {
         <Alert kind="error">{error}</Alert>
         <p style={{ marginTop: 0 }}>
           This records where the roll physically sits. It does not move stock between locations in
-          the ledger — that only happens when a document moves it.
+          the ledger. That only happens when a document moves it.
         </p>
         <Field label="New location" required>
           <MasterSelect
@@ -636,7 +636,7 @@ function ReverseOpeningBalanceDialog({ roll, onCancel, onDone }) {
             onClick={go}
             disabled={busy || !reason.trim()}
           >
-            {busy ? 'Reversing...' : 'Reverse'}
+            {busy ? 'Reversing…' : 'Reverse'}
           </button>
         </>
       }

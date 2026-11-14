@@ -105,7 +105,7 @@ export function PackingList() {
               <OrderTile
                 key={o.key}
                 title={o.orderNo}
-                sub={[o.style?.styleNo ?? o.styleNo, fmtBuyer(o.buyer ?? o)].filter(Boolean).join(' · ')}
+                sub={[o.style?.styleNo ?? o.styleNo, fmtBuyer(o.buyer ?? o)].filter(Boolean).join(', ')}
                 badge={`${n0(o.boxesPacked)} boxes`}
                 progress={num(o.orderQty) ? num(o.pcsPacked) / num(o.orderQty) : null}
                 figures={[
@@ -397,9 +397,9 @@ function PackingModal({ ctx, options, existing, onClose, onSaved }) {
           <TextInput value={form.boxNo} maxLength={40} onChange={(e) => set({ boxNo: e.target.value })} />
         </Field>
         {editing ? (
-          <Field label="Order No · Style No." className="span-2"><div className="unit-fact">{existing.order?.orderNo} · {existing.style?.styleNo}</div></Field>
+          <Field label="Order No / Style No." className="span-2"><div className="unit-fact">{existing.order?.orderNo} / {existing.style?.styleNo}</div></Field>
         ) : (
-          <Field label="Order No · Style No." required className="span-2">
+          <Field label="Order No / Style No." required className="span-2">
             <RecordSelect value={form.key} onChange={(e) => set({ key: e.target.value, colorCode: '', pcsPerBox: '' })} options={options} getValue={(o) => o.key} getLabel={optionLabel} placeholder="Choose the order" />
           </Field>
         )}

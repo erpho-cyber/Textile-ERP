@@ -410,7 +410,7 @@ export default function AppLayout() {
               <span className="avatar" aria-hidden="true">{initials(user?.fullName || user?.username)}</span>
               <span className="who">
                 <strong>{user?.fullName}</strong>
-                <span>{user?.employee?.empId ? `${user.employee.empId} · ` : ''}{user?.username}</span>
+                <span>{user?.employee?.empId ? `${user.employee.empId}, ` : ''}{user?.username}</span>
               </span>
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9" />

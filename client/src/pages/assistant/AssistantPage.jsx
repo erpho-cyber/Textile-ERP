@@ -149,7 +149,7 @@ function Markdown({ text, anchor }) {
             </thead>
             <tbody>
               {lines.slice(2).map((row, r) => (
-                <tr key={r}>{cellsOf(row).map((c, j) => <td key={j}><Inline text={c} anchor={anchor} /></td>)}</tr>
+                <tr key={r}>{cellsOf(row).map((c, j) => <td key={j} className="wrap"><Inline text={c} anchor={anchor} /></td>)}</tr>
               ))}
             </tbody>
           </table>
@@ -455,8 +455,8 @@ function Documents({ status }) {
                     {d.fileName}
                   </button>
                   <div className="ask-doc-meta">
-                    {d.pageCount ? `${d.pageCount} page${d.pageCount === 1 ? '' : 's'} · ` : ''}
-                    {d.chunkCount} passages · {d.uploadedByName ?? 'unknown'}, {fmtDateTime(d.createdAt)}
+                    {d.pageCount ? `${d.pageCount} page${d.pageCount === 1 ? '' : 's'}, ` : ''}
+                    {d.chunkCount} passages, {d.uploadedByName ?? 'unknown'}, {fmtDateTime(d.createdAt)}
                   </div>
                   {d.requiredPermission && <span className="ask-restricted">Only {labelOf(d.requiredPermission).toLowerCase()}</span>}
                 </div>
@@ -605,7 +605,7 @@ export default function AssistantPage() {
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 onKeyDown={onKeyDown}
-                placeholder={status.enabled ? 'Ask about orders, stock, production, quality or a document...' : 'The assistant is switched off'}
+                placeholder={status.enabled ? 'Ask about orders, stock, production, quality or a document…' : 'The assistant is switched off'}
                 rows={1}
                 maxLength={2000}
                 disabled={!canAsk}
@@ -615,7 +615,7 @@ export default function AssistantPage() {
                 {Icon.send}
               </button>
             </div>
-            <div className="ask-composer-hint">Enter to send · Shift+Enter for a new line · Only data you may see is used</div>
+            <div className="ask-composer-hint">Enter sends. Shift+Enter adds a new line. Only data you may see is used.</div>
           </form>
         </section>
 

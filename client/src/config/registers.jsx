@@ -124,14 +124,14 @@ export const internalQualityCheck = {
     col.text('defectSummary', 'Defect Type'),
     col.text('qcStatus', 'Status', { sort: 'qcStatus' }),
     col.text('transferredBackToUnit', 'Transferred Back To Unit', { optional: true }),
-    col.text('remarks', 'Remarks', { optional: true }),
+    col.text('remarks', 'Remarks', { optional: true, className: 'cell-note' }),
   ],
   fields: [
     DATE,
     ORDER,
     STYLE,
     { ...UNIT, label: 'Stitching Unit' },
-    { name: 'checkerId', label: 'Checker Code', type: 'employee', required: true },
+    { name: 'checkerId', label: 'Checker Code', type: 'employee', department: 'QC', required: true },
     { name: 'totalPcsChecked', label: 'Total Pcs Checked', type: 'int', required: true },
     {
       name: '_totalDefectPcs',
@@ -173,7 +173,7 @@ export const finishedChecker = {
   ],
   fields: [
     ORDER,
-    { name: 'checkerId', label: 'Checker Code / Name', type: 'employee', required: true },
+    { name: 'checkerId', label: 'Checker Code / Name', type: 'employee', department: 'QC', required: true },
     DATE,
     STYLE,
     { name: 'checkedPcs', label: 'Checked Psc', type: 'int', required: true },
@@ -200,7 +200,7 @@ export const spotRectification = {
     col.num('scrapQty', 'Scrap Qty', { strong: true }),
     col.pct('scrapPct', 'Scrap % of Consignment'),
     col.text('authorisedBy', 'Authorised By'),
-    col.text('remarks', 'Remarks', { optional: true }),
+    col.text('remarks', 'Remarks', { optional: true, className: 'cell-note' }),
   ],
   fields: [
     DATE,
@@ -252,7 +252,7 @@ export const reconciliationReport = {
     fig('dispatched', 'Dispatched Pcs'),
     fig('variance', 'Variance', { strong: true }),
     col.text('reconStatus', 'Status', { sort: 'reconStatus' }),
-    col.text('remarks', 'Remarks', { optional: true }),
+    col.text('remarks', 'Remarks', { optional: true, className: 'cell-note' }),
   ],
   fields: [
     ORDER,

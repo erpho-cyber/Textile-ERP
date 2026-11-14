@@ -205,6 +205,8 @@ function project(challan) {
  * a requirement drawn against nothing.
  */
 async function resolveApprovedPlan(tx, planningId) {
+  // Planning is optional: no plan named, nothing to check.
+  if (!planningId) return null;
   const db = tx ?? prisma;
 
   const plan = await db.planning.findFirst({
@@ -712,10 +714,11 @@ export async function create(input, actor = {}) {
         challanDate,
         orderId: order.id,
         styleId: style.id,
-        planningId: plan.id,
+        planningId: plan?.id ?? null,
         planApprovalId: planApproval?.id ?? null,
-        containerNo: input.containerNo ?? plan.containerNo ?? null,
+        containerNo: input.containerNo ?? plan?.containerNo ?? null,
         requiredBy: input.requiredBy ? new Date(input.requiredBy) : null,
+        issueToName: input.issueToName ?? null,
         remarks: input.remarks ?? null,
         status: 'PENDING',
         createdById: actor.userId ?? null,
@@ -757,7 +760,7 @@ export async function create(input, actor = {}) {
     toStatus: 'DRAFT',
     actor,
     remarks:
-      `Cutting requirement raised against plan ${plan.planNo}: ` +
+      `Cutting requirement raised ${plan ? `against plan ${plan.planNo}` : 'without a plan'}: ` +
       `${challan.lines.length} item(s) for order ${order.orderNo}.`,
   });
 
@@ -811,6 +814,7 @@ export async function update(id, input, actor = {}) {
         ...(input.requiredBy !== undefined
           ? { requiredBy: input.requiredBy ? new Date(input.requiredBy) : null }
           : {}),
+        ...(input.issueToName !== undefined ? { issueToName: input.issueToName } : {}),
         ...(input.remarks !== undefined ? { remarks: input.remarks } : {}),
         updatedById: actor.userId ?? null,
         ...(input.lines
@@ -1068,6 +1072,7 @@ export async function printView(id) {
     challanNo: challan.challanNo,
     challanDate: challan.challanDate,
     requiredBy: challan.requiredBy,
+    issueToName: challan.issueToName ?? null,
     status: challan.status,
     workflowState: challan.workflowState,
     workflowLabel: engine.STATE_LABEL[challan.workflowState],

@@ -55,7 +55,7 @@ export default function ChangePassword() {
           </Alert>
         )}
         <Alert kind="error">{serverError}</Alert>
-        {done && <Alert kind="success">Password changed. Taking you to the dashboard...</Alert>}
+        {done && <Alert kind="success">Password changed. Taking you to the dashboard…</Alert>}
 
         <Field label="Current password" required error={errors.currentPassword?.message} htmlFor="cur">
           <TextInput
@@ -99,7 +99,7 @@ export default function ChangePassword() {
 
         <div className="row" style={{ marginTop: 8 }}>
           <button type="submit" className="btn btn-primary" disabled={isSubmitting || done}>
-            {isSubmitting ? 'Saving...' : 'Change password'}
+            {isSubmitting ? 'Saving…' : 'Change password'}
           </button>
           {mustChangePassword && (
             <button type="button" className="btn" onClick={() => logout().then(() => navigate('/login'))}>

@@ -244,7 +244,7 @@ function NotificationSettings({ onClose }) {
             Close
           </button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={busy || !prefs}>
-            {busy ? 'Saving...' : 'Save'}
+            {busy ? 'Saving…' : 'Save'}
           </button>
         </>
       }

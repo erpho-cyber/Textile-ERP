@@ -97,7 +97,7 @@ export default function StockSummary() {
             <TextInput
               id="stock-search"
               type="search"
-              placeholder="Search item code or description..."
+              placeholder="Search item code or description…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -146,7 +146,7 @@ export default function StockSummary() {
             {loading && (
               <tr>
                 <td colSpan={10} className="loading-row">
-                  <Spinner label="Loading stock..." />
+                  <Spinner label="Loading stock…" />
                 </td>
               </tr>
             )}
@@ -263,7 +263,7 @@ function ReconcileDialog({ onClose, onDone }) {
             onClick={() => run(false)}
             disabled={busy || result?.inAgreement}
           >
-            {busy ? 'Working...' : 'Rebuild from the ledger'}
+            {busy ? 'Working…' : 'Rebuild from the ledger'}
           </button>
         </>
       }
@@ -276,7 +276,7 @@ function ReconcileDialog({ onClose, onDone }) {
           from the movements and reports anything that had drifted.
         </p>
 
-        {busy && !result && <Spinner label="Checking every balance against the ledger..." />}
+        {busy && !result && <Spinner label="Checking every balance against the ledger…" />}
 
         {result && (
           <>

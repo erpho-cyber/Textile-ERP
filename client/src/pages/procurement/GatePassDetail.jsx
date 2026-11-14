@@ -21,6 +21,7 @@ import {
   Spinner,
   StatusBadge,
   TextArea,
+  TextInput,
 } from '../../components/ui.jsx';
 
 import { Detail, DetailGrid, TraceChain } from '../shared/Detail.jsx';
@@ -81,7 +82,7 @@ export default function GatePassDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading gate pass..." />
+          <Spinner label="Loading gate pass…" />
         </div>
       </div>
     );
@@ -171,7 +172,7 @@ export default function GatePassDetail() {
 
       {gp.variationDirection && gp.variationDirection !== 'EXACT' && (
         <Alert kind={gp.variationDirection === 'SHORT' ? 'warning' : 'info'}>
-          {gp.variationDirection === 'SHORT' ? 'Short delivery' : 'Over delivery'} —{' '}
+          {gp.variationDirection === 'SHORT' ? 'Short delivery' : 'Over delivery'}:{' '}
           {gp.variationPctDisplay}% variation. {gp.variationCalculation}
         </Alert>
       )}
@@ -336,6 +337,9 @@ export default function GatePassDetail() {
   );
 }
 
+let rollKey = 0;
+const blankRoll = () => ({ key: `roll-${++rollKey}`, rollNo: '', qty: '', shade: '', dyeLot: '' });
+
 /**
  * Allocating a delivery. Against purchase orders, allocating IS receiving:
  * the server puts the goods into stock in the same press (see allocate() in
@@ -386,7 +390,7 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
               // Grouped by PO: who supplies it and who it is for are said once,
               // in the heading. A bulk PO is for nobody yet, so only the vendor.
               group: `PO ${poNo}`,
-              party: [po.vendor?.vendorName, po.order?.buyer?.buyerName].filter(Boolean).join(' · '),
+              party: [po.vendor?.vendorName, po.order?.buyer?.buyerName].filter(Boolean).join(', '),
               item: [po.accessoriesItem ?? po.subCategory ?? po.item, po.accessoryType, po.colorCode]
                 .filter(Boolean)
                 .join(' '),
@@ -399,7 +403,7 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
           kind: 'JOB_WORK',
           group: `Job work ${j.dyeIssueNo}`,
           party: j.vendor?.vendorName ?? '',
-          item: [fmtEnum(j.process), j.roll?.rollNo && `roll ${j.roll.rollNo}`].filter(Boolean).join(' · '),
+          item: [fmtEnum(j.process), j.roll?.rollNo && `roll ${j.roll.rollNo}`].filter(Boolean).join(', '),
           line: null,
           due: `${fmtNum(Math.max(0, Number(j.qty) - Number(j.receivedQty ?? 0)))} ${j.uom ?? ''} to come back`.trim(),
         })),
@@ -414,8 +418,24 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
   const poLines = picked.map((n) => byDoc.get(n)).filter((o) => o?.kind === 'PO');
   const intoStock = gp.type === 'INWARD' && poLines.length > 0;
   const qtyOf = (o) => received[o.docNo] ?? String(Number(o.pendingQty));
-  const rollsOf = (o) => rolls[o.docNo] ?? [];
-  const rollsOk = (o) => !rollsOf(o).length || Math.abs(rollsTotal(rollsOf(o)) - Number(qtyOf(o) || 0)) < 0.00005;
+  // Every row on screen, typed or imported; a row with neither a roll number
+  // nor a quantity is an unfilled "Add a roll" and is not sent.
+  const rowsOf = (o) => rolls[o.docNo] ?? [];
+  const rollsOf = (o) => rowsOf(o).filter((r) => String(r.rollNo).trim() || String(r.qty).trim());
+  const rollsOk = (o) =>
+    !rollsOf(o).length ||
+    (rollsOf(o).every((r) => Number(r.qty) > 0) &&
+      Math.abs(Number(rollsTotal(rollsOf(o))) - Number(qtyOf(o) || 0)) < 0.00005);
+
+  /** Replace a line's roll rows; the received quantity follows their total. */
+  function setRows(o, rows) {
+    setRolls((m) => ({ ...m, [o.docNo]: rows }));
+    const filled = rows.filter((r) => String(r.rollNo).trim() || String(r.qty).trim());
+    if (filled.length) {
+      setReceived((r) => ({ ...r, [o.docNo]: rollsTotal(filled.map((x) => ({ qty: Number(x.qty) || 0 }))) }));
+      setAcknowledge(false);
+    }
+  }
   const ready =
     picked.length > 0 &&
     (!intoStock || poLines.every((o) => Number(qtyOf(o)) > 0 && rollsOk(o))) &&
@@ -438,7 +458,12 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
               linkedDocNo: o.docNo,
               qty: String(qtyOf(o)),
               rolls: rollsOf(o).length
-                ? rollsOf(o).map((r) => ({ rollNo: r.rollNo || null, qty: String(r.qty), shade: r.shade || undefined, dyeLot: r.dyeLot || undefined }))
+                ? rollsOf(o).map((r) => ({
+                    rollNo: String(r.rollNo).trim() || null,
+                    qty: String(r.qty),
+                    shade: String(r.shade ?? '').trim() || undefined,
+                    dyeLot: String(r.dyeLot ?? '').trim() || undefined,
+                  }))
                 : undefined,
             }))
           : undefined,
@@ -464,7 +489,7 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
         <>
           <button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={go}>
-            {busy ? 'Allocating...' : picked.length > 1 ? `Allocate ${picked.length} lines` : 'Allocate'}
+            {busy ? 'Allocating…' : picked.length > 1 ? `Allocate ${picked.length} lines` : 'Allocate'}
           </button>
         </>
       }
@@ -484,7 +509,7 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
           PO or job work <span style={{ color: 'var(--danger)' }}>*</span>
         </div>
         {options === null ? (
-          <Spinner label="Loading..." />
+          <Spinner label="Loading…" />
         ) : (
           <AllocationList options={options} picked={picked} onToggle={toggle} />
         )}
@@ -520,22 +545,52 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
                     setAcknowledge(false);
                   }}
                   uom={o.uom}
-                  label={`${o.docNo} · ${o.item || '-'} (${fmtNum(o.pendingQty)} ${o.uom} due)`}
+                  label={`${o.docNo}, ${o.item || '-'} (${fmtNum(o.pendingQty)} ${o.uom} due)`}
                 />
                 {o.fabric && (
-                  <span className="row" style={{ gap: 8, fontSize: 12.5 }}>
-                    <RollImport
-                      onRolls={(rows) => {
-                        setRolls((m) => ({ ...m, [o.docNo]: rows }));
-                        setReceived((r) => ({ ...r, [o.docNo]: String(rollsTotal(rows)) }));
-                      }}
-                    />
-                    {rollsOf(o).length > 0 && (
-                      <span className={rollsOk(o) ? 'faint' : ''} style={rollsOk(o) ? undefined : { color: 'var(--danger)' }}>
-                        {rollsOf(o).length} roll(s) · {fmtNum(rollsTotal(rollsOf(o)))} {o.uom}
-                      </span>
+                  <div style={{ marginTop: 6 }}>
+                    {rowsOf(o).length > 0 && (
+                      <TableWrap>
+                        <table className="data">
+                          <thead>
+                            <tr><th>Roll no</th><th className="num">Qty</th><th>Shade</th><th>Dye lot</th><th /></tr>
+                          </thead>
+                          <tbody>
+                            {rowsOf(o).map((r) => {
+                              const setR = (patch) =>
+                                setRows(o, rowsOf(o).map((x) => (x.key === r.key ? { ...x, ...patch } : x)));
+                              return (
+                                <tr key={r.key}>
+                                  <td><TextInput aria-label="Roll no" placeholder="auto" value={r.rollNo} onChange={(e) => setR({ rollNo: e.target.value })} /></td>
+                                  <td><TextInput aria-label="Qty" type="number" min="0" step="any" value={r.qty} onChange={(e) => setR({ qty: e.target.value })} /></td>
+                                  <td><TextInput aria-label="Shade" value={r.shade} maxLength={20} onChange={(e) => setR({ shade: e.target.value })} /></td>
+                                  <td><TextInput aria-label="Dye lot" value={r.dyeLot} maxLength={40} onChange={(e) => setR({ dyeLot: e.target.value })} /></td>
+                                  <td className="actions">
+                                    <button type="button" className="btn btn-sm" onClick={() => setRows(o, rowsOf(o).filter((x) => x.key !== r.key))}>
+                                      Remove
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </TableWrap>
                     )}
-                  </span>
+                    <span className="row" style={{ gap: 8, fontSize: 12.5 }}>
+                      <button type="button" className="btn btn-sm" onClick={() => setRows(o, [...rowsOf(o), blankRoll()])}>
+                        {rowsOf(o).length ? 'Add a roll' : 'Enter rolls'}
+                      </button>
+                      <RollImport
+                        onRolls={(rows) => setRows(o, [...rollsOf(o), ...rows.map((x) => ({ ...blankRoll(), ...x, qty: String(x.qty) }))])}
+                      />
+                      {rollsOf(o).length > 0 && (
+                        <span className={rollsOk(o) ? 'faint' : ''} style={rollsOk(o) ? undefined : { color: 'var(--danger)' }}>
+                          {rollsOf(o).length} roll(s), {fmtNum(rollsTotal(rollsOf(o).map((x) => ({ qty: Number(x.qty) || 0 }))))} {o.uom}
+                        </span>
+                      )}
+                    </span>
+                  </div>
                 )}
               </div>
             ))}
@@ -565,12 +620,12 @@ function AllocationList({ options, picked, onToggle }) {
         const docNos = g.items.map((i) => i.docNo);
         const all = docNos.every((n) => picked.includes(n));
         return (
-          <div key={g.group} style={{ padding: '8px 0', borderBottom: '1px solid var(--border, #e5e7eb)' }}>
+          <div key={g.group} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
             <label style={{ ...row, fontWeight: 600, fontSize: 13.5 }}>
               <input type="checkbox" checked={all} onChange={(e) => onToggle(docNos, e.target.checked)} />
               <span>
                 {g.group}
-                {g.party && <span className="faint" style={{ fontWeight: 400 }}> · {g.party}</span>}
+                {g.party && <span className="faint" style={{ fontWeight: 400 }}>, {g.party}</span>}
               </span>
             </label>
             {g.items.map((i) => (
@@ -614,7 +669,7 @@ function ClearDialog({ gatePass, onCancel, onDone }) {
           ? `${gatePass.gatePassNo} cleared.`
           : `${gatePass.gatePassNo} cleared at ${fmtNum(cleared.receivedQty)} ${gatePass.uom}` +
               (cleared.variationDirection !== 'EXACT'
-                ? ` — ${cleared.variationPctDisplay}% ${cleared.variationDirection.toLowerCase()}.`
+                ? `, ${cleared.variationPctDisplay}% ${cleared.variationDirection.toLowerCase()}.`
                 : '.'),
       );
     } catch (e) {
@@ -642,7 +697,7 @@ function ClearDialog({ gatePass, onCancel, onDone }) {
               [receivedQty, ...extras.map((l) => counts[l.lineNo])].some((q) => q === '' || Number(q) < 0)
             }
           >
-            {busy ? 'Clearing...' : 'Clear the pass'}
+            {busy ? 'Clearing…' : 'Clear the pass'}
           </button>
         </>
       }
@@ -727,7 +782,7 @@ function ReopenDialog({ gatePass, onCancel, onDone }) {
             onClick={go}
             disabled={busy || reason.trim().length < 3}
           >
-            {busy ? 'Working...' : 'Reopen'}
+            {busy ? 'Working…' : 'Reopen'}
           </button>
         </>
       }

@@ -180,6 +180,8 @@ function PlanningFormFields({ plan, onSaved, onCancel, onDiscardDraft }) {
   const [saving, setSaving] = useState(false);
 
   const setField = (k) => (e) => setHeader((h) => ({ ...h, [k]: e.target.value }));
+  /** The container last filled in from an order, so a typed one is never replaced. */
+  const autoContainer = useRef('');
 
   useEffect(() => {
     ordersApi.options().then(setOrderOptions).catch(loadFailed(setOrderOptions, 'orders'));
@@ -466,13 +468,21 @@ function PlanningFormFields({ plan, onSaved, onCancel, onDiscardDraft }) {
               disabled={!isNew}
               getValue={(o) => o.id}
               getLabel={(o) => `${fmtOrderStyle(o)} (${fmtQty(o.orderQty)} pcs)`}
-              placeholder="Select order..."
+              placeholder="Select order…"
               value={header.orderId}
               onChange={(e) => {
                 // A different order means a different set of styles, so the
                 // chosen one cannot survive the change.
                 const orderId = e.target ? e.target.value : e;
-                setHeader((h) => ({ ...h, orderId, orderLineId: '' }));
+                // The order's container, unless one has been typed.
+                const auto = (orderOptions ?? []).find((o) => o.id === orderId)?.containerNo ?? '';
+                setHeader((h) => ({
+                  ...h,
+                  orderId,
+                  orderLineId: '',
+                  containerNo: !h.containerNo || h.containerNo === autoContainer.current ? auto : h.containerNo,
+                }));
+                autoContainer.current = auto;
               }}
             />
           </Field>
@@ -510,7 +520,7 @@ function PlanningFormFields({ plan, onSaved, onCancel, onDiscardDraft }) {
                 + ` - ${fmtQty(l.orderQty)} pcs`
                 + (Number(l.plannedQty) > 0 ? ` (${fmtQty(l.plannedQty)} planned)` : '')
               }
-              placeholder="Select style..."
+              placeholder="Select style…"
               value={header.orderLineId}
               onChange={setField('orderLineId')}
             />
@@ -602,7 +612,7 @@ function PlanningFormFields({ plan, onSaved, onCancel, onDiscardDraft }) {
             Already planned on {chosenLine.style?.styleNo}:{' '}
             {chosenLine.plans
               .map((d) => `${d.planDepartment} (${d.planNo}, ${fmtQty(d.plannedQty)} pcs, ${d.state.toLowerCase()})`)
-              .join(' · ')}
+              .join(', ')}
           </p>
         )}
 
@@ -720,7 +730,7 @@ function PlanningFormFields({ plan, onSaved, onCancel, onDiscardDraft }) {
           <button type="button" className="btn btn-sm" onClick={addLine}>
             Add line
           </button>
-          {previewing && <Spinner label="Checking against the order..." />}
+          {previewing && <Spinner label="Checking against the order…" />}
         </div>
 
         {/* --- Everything below is the server's arithmetic, not the browser's */}
@@ -753,7 +763,7 @@ function PlanningFormFields({ plan, onSaved, onCancel, onDiscardDraft }) {
           Cancel
         </button>
         <button type="submit" className="btn btn-primary" disabled={saving || blocked}>
-          {saving ? 'Saving...' : blocked ? 'Over the permitted quantity' : isNew ? 'Create plan' : 'Save changes'}
+          {saving ? 'Saving…' : blocked ? 'Over the permitted quantity' : isNew ? 'Create plan' : 'Save changes'}
         </button>
       </div>
     </form>

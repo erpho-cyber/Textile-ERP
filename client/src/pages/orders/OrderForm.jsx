@@ -546,7 +546,7 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
               loading={buyerOptions === null}
               getValue={(b) => b.id}
               getLabel={fmtBuyer}
-              placeholder="Select buyer..."
+              placeholder="Select buyer…"
               error={errors.buyerId}
               value={buyerId ?? ''}
               {...register('buyerId')}
@@ -567,7 +567,7 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
               disabled={!buyerId}
               getValue={(s) => s.id}
               getLabel={(s) => `${s.styleNo} - ${s.styleDescription}`}
-              placeholder={buyerId ? 'Select style...' : 'Select a buyer first'}
+              placeholder={buyerId ? 'Select style…' : 'Select a buyer first'}
               error={errors.styleId}
               value={styleId ?? ''}
               {...register('styleId')}
@@ -706,7 +706,7 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
             {shipToOptions.length > 0 && (
               <EnumSelect
                 id="shipTo-pick"
-                placeholder="Choose a known address..."
+                placeholder="Choose a known address…"
                 options={shipToOptions}
                 value={shipToOptions.some((o) => o.value === watch('shipTo')) ? watch('shipTo') : ''}
                 onChange={(e) => setValue('shipTo', e.target.value, { shouldDirty: true })}
@@ -761,7 +761,7 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
           {/* Filled from the Buyer Master when the buyer is chosen, so folded:
               opened only to change it for this one order. Price and payment
               terms are still copied from the buyer and saved, just not shown. */}
-          <CollapsibleSection title="Buyer terms" summary="Bill To — from the buyer">
+          <CollapsibleSection title="Buyer terms" summary="Bill To, from the buyer">
             <Field label="Bill To" hint="Defaults from the Buyer Master." className="span-2" htmlFor="billTo">
               <TextArea id="billTo" rows={2} {...register('billTo')} />
             </Field>
@@ -824,7 +824,7 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
           Cancel
         </button>
         <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-          {isSubmitting ? 'Saving...' : isNew ? 'Create order' : 'Save changes'}
+          {isSubmitting ? 'Saving…' : isNew ? 'Create order' : 'Save changes'}
         </button>
       </div>
     </form>

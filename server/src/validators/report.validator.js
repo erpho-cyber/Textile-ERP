@@ -12,6 +12,7 @@
 
 import { z } from 'zod';
 import { isoDate, uuid } from './common.validator.js';
+import { STOCK_STAGE_CODES } from '../domain/stockStage.js';
 
 
 export const reportQuery = z
@@ -45,6 +46,9 @@ export const reportQuery = z
         'REJECTED',
       ])
       .optional(),
+
+    /** Where stock sits - stock-by-stage. Not a roll stage: see reports.stock.js. */
+    stockStage: z.enum(STOCK_STAGE_CODES).optional(),
 
     /** Job work process - jobworker-performance. */
     process: z.enum(['DYEING', 'PRINTING', 'WASHING', 'FINISHING']).optional(),

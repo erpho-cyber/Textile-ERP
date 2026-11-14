@@ -122,7 +122,7 @@ export default function GrnDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading receipt..." />
+          <Spinner label="Loading receipt…" />
         </div>
       </div>
     );
@@ -205,7 +205,7 @@ export default function GrnDetail() {
           {reversal?.approvedByName ? `, approved by ${reversal.approvedByName}` : ''}.
           {reversal?.reason ? ` Reason: ${reversal.reason}` : ''}
           <div className="faint" style={{ marginTop: 6, fontSize: 12 }}>
-            The receipt itself is left as it was — it was posted, and the goods did arrive. The
+            The receipt itself is left as it was: it was posted, and the goods did arrive. The
             stock was taken back out by a separate counter-entry, which is why both documents are
             still on the ledger below.
           </div>
@@ -214,7 +214,7 @@ export default function GrnDetail() {
 
       {grn.reversalOpen && reversal && (
         <Alert kind="warning">
-          <strong>A reversal is open against this receipt.</strong> {reversal.reversalNo} —{' '}
+          <strong>A reversal is open against this receipt.</strong> {reversal.reversalNo}:{' '}
           {reversal.stateLabel?.toLowerCase()}. {reversal.reason}
           {canDecideReversal && (
             <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -262,7 +262,7 @@ export default function GrnDetail() {
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card-header">Reverse this receipt</div>
           <div className="card-body">
-            {!eligibility && <Spinner label="Checking whether the goods are still in store..." />}
+            {!eligibility && <Spinner label="Checking whether the goods are still in store…" />}
 
             {eligibility && !eligibility.reversible && (
               <Alert kind="error">
@@ -305,7 +305,7 @@ export default function GrnDetail() {
                     year, so the floor is under "x" rather than a hurdle.
                   */}
                   <span className="faint" style={{ fontSize: 12 }}>
-                    A sentence, not a keystroke — this is what the approver reads, and what the
+                    A sentence, not a keystroke: this is what the approver reads, and what the
                     record will say a year from now.
                   </span>
                 </label>
@@ -323,7 +323,7 @@ export default function GrnDetail() {
                         setReversing(false);
                         setBanner({
                           kind: 'success',
-                          text: `${made.reversalNo} raised and sent for approval. Nothing has moved yet — the stock comes back out when it is signed.`,
+                          text: `${made.reversalNo} raised and sent for approval. Nothing has moved yet. The stock comes back out when it is signed.`,
                         });
                       }
                     }}
@@ -366,7 +366,7 @@ export default function GrnDetail() {
           traceability.orderNo && {
             label: 'Buyer Order',
             value: traceability.orderNo,
-            sub: `${traceability.buyerName ?? ''} · ${traceability.styleNo ?? ''}`,
+            sub: `${traceability.buyerName ?? ''}, ${traceability.styleNo ?? ''}`,
           },
           traceability.quotationNo && { label: 'Quotation', value: traceability.quotationNo },
           purchaseOrder && {
@@ -416,7 +416,7 @@ export default function GrnDetail() {
           <div className="card-header">
             <span>Fabric rolls created</span>
             <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-              {rolls.length} roll(s) — created in the same transaction as the receipt
+              {rolls.length} roll(s), created in the same transaction as the receipt
             </span>
           </div>
           <TableWrap>
@@ -459,7 +459,7 @@ export default function GrnDetail() {
         <div className="card-header">
           <span>Stock movements</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            written in the same transaction — the receipt is only true if these are
+            written in the same transaction: the receipt is only true if these are
           </span>
         </div>
         {movements.length === 0 ? (

@@ -44,8 +44,8 @@ import { fmtDateTime, fmtNum, fmtVendor, nowLocalInput, todayInput } from '../..
 import { loadFailed } from '../../services/loadFailures.js';
 
 const TYPES = [
-  { value: 'INWARD', label: 'Inward — goods coming in' },
-  { value: 'OUTWARD', label: 'Outward — goods going out' },
+  { value: 'INWARD', label: 'Inward: goods coming in' },
+  { value: 'OUTWARD', label: 'Outward: goods going out' },
 ];
 
 const PURPOSES = ['CUTTING', 'DYEING', 'PRINTING', 'STITCHING', 'RETURN', 'SAMPLING', 'OTHER'];
@@ -252,7 +252,7 @@ export default function GatePassForm({ onSaved, onCancel }) {
             loading={vendorOptions === null}
             getValue={(v) => v.id}
             getLabel={fmtVendor}
-            placeholder="Select vendor..."
+            placeholder="Select vendor…"
             value={vendorId}
             onChange={(e) => setVendorId(e.target.value)}
           />
@@ -287,7 +287,7 @@ export default function GatePassForm({ onSaved, onCancel }) {
         </div>
       )}
 
-      {resolving && <Spinner label="Looking it up..." />}
+      {resolving && <Spinner label="Looking it up…" />}
 
       {resolveError && (
         <FloorAlert kind="error" title="Not found">
@@ -305,7 +305,7 @@ export default function GatePassForm({ onSaved, onCancel }) {
           {resolved && (
             <FloorAlert kind="success" title={`${resolved.reference.no} found`}>
               {resolved.reference.partyName}
-              {resolved.reference.orderNo && ` · order ${resolved.reference.orderNo}`}
+              {resolved.reference.orderNo && `, order ${resolved.reference.orderNo}`}
             </FloorAlert>
           )}
 
@@ -457,9 +457,9 @@ export default function GatePassForm({ onSaved, onCancel }) {
             >
               {variation.variationDirection === 'EXACT' && 'The count matches the document exactly.'}
               {variation.variationDirection === 'SHORT' &&
-                `Short delivery — ${fmtNum(Number(qty) - Number(receivedQty))} ${resolved.reference.uom} less than the document says.`}
+                `Short delivery: ${fmtNum(Number(qty) - Number(receivedQty))} ${resolved.reference.uom} less than the document says.`}
               {variation.variationDirection === 'EXCESS' &&
-                `Over delivery — ${fmtNum(Number(receivedQty) - Number(qty))} ${resolved.reference.uom} more than the document says.`}
+                `Over delivery: ${fmtNum(Number(receivedQty) - Number(qty))} ${resolved.reference.uom} more than the document says.`}
               <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>
                 {variation.formula}
               </div>
@@ -474,7 +474,7 @@ export default function GatePassForm({ onSaved, onCancel }) {
                 onChange={(e) => setClearNow(e.target.checked)}
                 style={{ width: 20, height: 20 }}
               />
-              <span>Clear the pass now — the goods have been counted and moved.</span>
+              <span>Clear the pass now: the goods have been counted and moved.</span>
             </label>
           )}
 
@@ -550,7 +550,7 @@ export default function GatePassForm({ onSaved, onCancel }) {
         }
         warning={
           variation && variation.variationDirection !== 'EXACT'
-            ? `The count does not match the document — ${variation.variationPctDisplay}% variation. This will be recorded.`
+            ? `The count does not match the document: ${variation.variationPctDisplay}% variation. This will be recorded.`
             : null
         }
         confirmLabel={type === 'INWARD' ? 'Admit' : 'Release'}

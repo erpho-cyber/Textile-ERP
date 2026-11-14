@@ -428,7 +428,7 @@ describe('External QC and the Alteration Unit', { skip }, () => {
     assert.equal(Number(r.accounted), 1000);
   });
 
-  test('External QC reports: by order, by agency, by reason', async () => {
+  test('External QC reports: by order, by reason', async () => {
     const byOrder = await call('GET', `/api/reports/external-qc-by-order?orderId=${opt.orderId}`, { as: 'extqc' });
     assert.equal(byOrder.status, 200, JSON.stringify(byOrder.body));
     const o = byOrder.body.data.rows.find((r) => r.styleNo === opt.styleNo);
@@ -436,9 +436,6 @@ describe('External QC and the Alteration Unit', { skip }, () => {
     assert.equal(Number(o.pcsApproved), 918);
     assert.equal(o.approvedPct, '90.0%');
     assert.equal(Number(o.pcsBackToIroning), 25);
-
-    const byAgency = await call('GET', `/api/reports/external-qc-by-agency?orderId=${opt.orderId}`, { as: 'extqc' });
-    assert.equal(byAgency.body.data.rows[0].agencyName, agency.vendorName);
 
     const byReason = await call('GET', `/api/reports/external-qc-by-reason?orderId=${opt.orderId}`, { as: 'extqc' });
     const iron = byReason.body.data.rows.find((r) => r.reason === 'Iron');

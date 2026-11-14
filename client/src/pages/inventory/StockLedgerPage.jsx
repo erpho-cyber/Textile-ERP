@@ -139,7 +139,7 @@ export default function StockLedgerPage() {
             <TextInput
               id="led-search"
               type="search"
-              placeholder="Search document no, remarks, category, color..."
+              placeholder="Search document no, remarks, category, color…"
               value={list.search}
               onChange={(e) => list.setSearch(e.target.value)}
             />
@@ -198,7 +198,7 @@ export default function StockLedgerPage() {
             {list.loading && (
               <tr>
                 <td colSpan={cols.colSpan} className="loading-row">
-                  <Spinner label="Loading the register..." />
+                  <Spinner label="Loading the register…" />
                 </td>
               </tr>
             )}

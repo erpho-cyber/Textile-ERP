@@ -324,7 +324,7 @@ export function DispatchForm() {
     }
   }
 
-  if (editing && !existing && !error) return <Spinner label="Loading..." />;
+  if (editing && !existing && !error) return <Spinner label="Loading…" />;
 
   return (
     <>
@@ -394,7 +394,7 @@ export function DispatchForm() {
       {shown && (
         <>
           <div className="card" style={{ marginBottom: 16 }}>
-            <div className="card-header">Buyer's shipment details and address</div>
+            <div className="card-header">Buyer’s shipment details and address</div>
             <div className="card-body"><ShipmentDetails d={shown} /></div>
           </div>
           {frozen ? (
@@ -408,7 +408,7 @@ export function DispatchForm() {
                       {(shown.lines ?? []).map((l) => (
                         <tr key={l.styleId}>
                           <td className="code">{l.styleNo ?? l.style?.styleNo}</td>
-                          <td>{l.styleDescription ?? l.style?.styleDescription}</td>
+                          <td className="wrap">{l.styleDescription ?? l.style?.styleDescription}</td>
                           <td className="num">{n0(l.boxes)}</td>
                           <td className="num"><strong>{n0(l.pcs)}</strong></td>
                         </tr>
@@ -508,7 +508,7 @@ export function DispatchDetail() {
     load();
   }, [load]);
 
-  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading..." />;
+  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading…" />;
 
   async function remove() {
     setBusy(true);
@@ -570,7 +570,7 @@ export function DispatchDetail() {
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header">Buyer's shipment details and address</div>
+        <div className="card-header">Buyer’s shipment details and address</div>
         <div className="card-body"><ShipmentDetails d={row} /></div>
       </div>
 
@@ -584,7 +584,7 @@ export function DispatchDetail() {
                 {row.lines.map((l) => (
                   <tr key={l.id}>
                     <td className="code">{l.style?.styleNo}</td>
-                    <td>{l.style?.styleDescription}</td>
+                    <td className="wrap">{l.style?.styleDescription}</td>
                     <td className="num">{n0(l.boxes)}</td>
                     <td className="num"><strong>{n0(l.pcs)}</strong></td>
                   </tr>

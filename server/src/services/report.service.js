@@ -34,53 +34,15 @@
  * ---------------------------------------------------------------------------
  */
 
-import prisma, { notDeleted } from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
-import { D } from '../utils/figures.js';
 import { toCsv as writeCsv } from '../utils/csv.js';
 import { EXTRA_REPORTS } from './reports.extra.js';
 import { INVENTORY_ANALYSIS_REPORTS } from './reports.inventory.js';
+import { STOCK_DETAIL_REPORTS } from './reports.stock.js';
 import { PRODUCTION_REPORTS } from './reports.production.js';
 import { FINISHING_REPORTS } from './reports.finishing.js';
 import { VENDOR_REPORTS } from './reports.vendor.js';
-
-const ZERO = D(0);
-
-/** The soft-delete filter every report shares. */
-const LIVE = notDeleted;
-
-/**
- * Builds a date-range filter, or nothing when neither bound is given.
- *
- * `field` MUST be a `@db.Date` column. The bound is INCLUSIVE, and
- * `new Date('2026-09-01')` is midnight UTC - which is the whole of a date
- * column's 1 September, and none of a timestamp column's. Pointed at a
- * `@db.Timestamptz` column this silently drops the final day of every range,
- * and drops it again 5.5 hours out of step because the factory works in IST.
- *
- * Every report below filters on its own business date column for that reason,
- * and because the date a document is FOR is the date a report is asked about -
- * never the date a row happened to be written. A timestamp column would need
- * an exclusive next-day bound computed in IST, which this helper does not do.
- */
-function between(field, from, to) {
-  if (!from && !to) return {};
-  return {
-    [field]: {
-      ...(from ? { gte: new Date(from) } : {}),
-      ...(to ? { lte: new Date(to) } : {}),
-    },
-  };
-}
-
-/**
- * Column shorthand.
- *
- * `format` tells the client how to render without knowing what the report is:
- * `qty` and `money` get tabular numerals and the Indian grouping, `date` gets
- * DD-MM-YYYY in Asia/Kolkata, `state` gets the workflow badge.
- */
-const col = (key, label, format = 'text') => ({ key, label, format });
+import { COST_REPORTS } from './reports.cost.js';
 
 // ===========================================================================
 //  THE REPORTS
@@ -102,30 +64,6 @@ export const REPORTS = {
   // -------------------------------------------------------------------------
 
 
-  'fabric-issued': {
-    title: 'Fabric issued',
-    description: 'Fabric off the rack, by purpose, order and person.',
-    permission: 'FABRIC_ISSUE.VIEW',
-    excelRef: 'Fabric Issue',
-    category: 'INVENTORY',
-    filters: ['orderId', 'purpose', 'dateFrom', 'dateTo'],
-    columns: [
-      col('issueNo', 'Issue No'),
-      col('issueDate', 'Date', 'date'),
-      col('rollNo', 'Roll No'),
-      col('fabricName', 'Fabric'),
-      col('colorCode', 'Color'),
-      col('purpose', 'Purpose'),
-      col('qtyIssued', 'Qty issued', 'qty'),
-      col('uom', 'UOM'),
-      col('orderNo', 'Order No'),
-      col('styleNo', 'Style'),
-      col('issuedByName', 'Issued by'),
-      col('destination', 'Went to'),
-      col('posted', 'In the ledger'),
-    ],
-    run: fabricIssued,
-  },
 
   // -------------------------------------------------------------------------
   //  JOB WORK
@@ -143,19 +81,25 @@ export const REPORTS = {
   // Cutting efficiency, stock valuation, ITC-04, TNA - see reports.extra.js.
   ...EXTRA_REPORTS,
 
-  // Supplier-wise stock, supplier yield, inward inspection - see reports.inventory.js.
+  // Supplier-wise stock and supplier yield - see reports.inventory.js.
   ...INVENTORY_ANALYSIS_REPORTS,
+
+  // Stock details: stage-wise, product-wise, SKU-wise - see reports.stock.js.
+  ...STOCK_DETAIL_REPORTS,
 
   // Ironing: daily output by ironer and order, and the balance waiting.
   ...PRODUCTION_REPORTS,
 
-  // Phase 4: External QC by order / agency / reason, the Checker Report, the
+  // Phase 4: External QC by order / reason, the Checker Report, the
   // Alteration Unit's pending and summary, and the net pipeline.
   ...FINISHING_REPORTS,
 
   // Vendor performance: job workers' shrinkage and punctuality, suppliers'
   // delivery against the PO date, and defect reasons across every QC stage.
   ...VENDOR_REPORTS,
+
+  // Stock and cost analysis: items below their reorder level.
+  ...COST_REPORTS,
 };
 
 // ===========================================================================
@@ -366,58 +310,6 @@ export async function run(key, query) {
     meta,
   };
 }
-
-// ===========================================================================
-//  IMPLEMENTATIONS
-// ===========================================================================
-
-
-async function fabricIssued(q) {
-  const issues = await prisma.fabricIssue.findMany({
-    where: {
-      ...LIVE,
-      ...(q.orderId ? { orderId: q.orderId } : {}),
-      ...(q.purpose ? { purpose: q.purpose } : {}),
-      ...between('issueDate', q.dateFrom, q.dateTo),
-    },
-    orderBy: { issueDate: 'desc' },
-    take: q.limit,
-    include: {
-      roll: { select: { rollNo: true } },
-      order: { select: { orderNo: true } },
-      style: { select: { styleNo: true } },
-      vendor: { select: { vendorName: true } },
-    },
-  });
-
-  const rows = issues.map((f) => ({
-    id: f.id,
-    route: `/fabric-issues/${f.id}`,
-    issueNo: f.issueNo,
-    issueDate: f.issueDate,
-    rollNo: f.roll?.rollNo ?? null,
-    fabricName: f.fabricName,
-    colorCode: f.colorCode,
-    purpose: f.purpose,
-    qtyIssued: D(f.fabricQtyIssued).toFixed(4),
-    uom: f.uom,
-    orderNo: f.order?.orderNo ?? null,
-    styleNo: f.style?.styleNo ?? null,
-    issuedByName: f.issuedByName,
-    destination: f.vendor?.vendorName ?? f.location,
-    posted: f.postedAt ? 'Yes' : 'No',
-  }));
-
-  return {
-    rows,
-    totals: {
-      issues: rows.length,
-      qtyIssued: rows.reduce((a, r) => a.plus(D(r.qtyIssued)), ZERO).toFixed(4),
-      notPosted: rows.filter((r) => r.posted === 'No').length,
-    },
-  };
-}
-
 
 // ===========================================================================
 //  CSV

@@ -170,7 +170,7 @@ export function PrintingDetail() {
     load();
   }, [load]);
 
-  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading..." />;
+  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading…" />;
 
   async function remove() {
     setBusy(true);
@@ -358,7 +358,7 @@ function PrintingModal({ existing, onClose, onSaved }) {
         </Field>
         {editing ? (
           <>
-            <Field label="Order / Style"><div className="unit-fact">{existing.order?.orderNo} · {existing.style?.styleNo}</div></Field>
+            <Field label="Order / Style"><div className="unit-fact">{existing.order?.orderNo} / {existing.style?.styleNo}</div></Field>
             {existing.fromUnit ? (
               <Field label="From unit"><div className="unit-fact">{existing.fromUnit}</div></Field>
             ) : (
@@ -369,7 +369,7 @@ function PrintingModal({ existing, onClose, onSaved }) {
           </>
         ) : (
           <Field label="Order / Style / From unit" required hint="Stitched pieces, unit by unit.">
-            <RecordSelect value={form.key} onChange={(e) => set({ key: e.target.value })} options={orders} getValue={(o) => o.key} getLabel={(o) => `${orderLabel(o)} · ${o.unit}`} />
+            <RecordSelect value={form.key} onChange={(e) => set({ key: e.target.value })} options={orders} getValue={(o) => o.key} getLabel={(o) => `${orderLabel(o)}, ${o.unit}`} />
           </Field>
         )}
         <Field label="Vendor" required>

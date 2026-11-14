@@ -111,7 +111,7 @@ export function CuttingIssueList() {
               <TextInput
                 id="ci-search"
                 type="search"
-                placeholder="Search challan no, unit, container, remarks..."
+                placeholder="Search challan no, unit, container, remarks…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -163,7 +163,7 @@ export function CuttingIssueList() {
               {list.loading && (
                 <tr>
                   <td colSpan={10} className="loading-row">
-                    <Spinner label="Loading challans..." />
+                    <Spinner label="Loading challans…" />
                   </td>
                 </tr>
               )}
@@ -282,7 +282,7 @@ export function CuttingIssueDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading challan..." />
+          <Spinner label="Loading challan…" />
         </div>
       </div>
     );
@@ -367,7 +367,7 @@ export function CuttingIssueDetail() {
       {/* An authorised over-cut carries its authority on the record. */}
       {excessApproval && (
         <ExcessPanel
-          title="Excess over the approved plan — authorised"
+          title="Excess over the approved plan, authorised"
           excess={{
             baseQty: excessApproval.baseQty,
             permittedPct: excessApproval.permittedPct,
@@ -529,7 +529,7 @@ function PostDialog({ challan, onCancel, onDone }) {
             onClick={go}
             disabled={busy || !verification?.canPost}
           >
-            {busy ? 'Posting...' : 'Post the challan'}
+            {busy ? 'Posting…' : 'Post the challan'}
           </button>
         </>
       }
@@ -542,7 +542,7 @@ function PostDialog({ challan, onCancel, onDone }) {
           {challan.order?.orderNo}.
         </p>
 
-        {!verification && <Spinner label="Running the ten checks..." />}
+        {!verification && <Spinner label="Running the ten checks…" />}
         {verification && <CheckList checks={verification.verification} title="The ten checks" />}
 
         {verification?.excess && !verification.excess.within && (
@@ -557,7 +557,7 @@ function PostDialog({ challan, onCancel, onDone }) {
 
         <Alert kind="warning">
           <strong>This cannot be undone.</strong> Cloth gets cut and issued to the unit. There is no
-          module downstream of this one to correct it — the challan locks permanently.
+          module downstream of this one to correct it. The challan locks permanently.
         </Alert>
       </div>
     </Modal>
@@ -597,7 +597,7 @@ function CancelDialog({ challan, onCancel, onDone }) {
             onClick={go}
             disabled={busy || reason.trim().length < 3}
           >
-            {busy ? 'Working...' : 'Cancel the challan'}
+            {busy ? 'Working…' : 'Cancel the challan'}
           </button>
         </>
       }
@@ -605,7 +605,7 @@ function CancelDialog({ challan, onCancel, onDone }) {
       <div className="modal-body">
         <Alert kind="error">{error}</Alert>
         <p style={{ marginTop: 0 }}>
-          This challan is still a draft — nothing has been cut against it.
+          This challan is still a draft. Nothing has been cut against it.
         </p>
         <Field label="Reason" required>
           <TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />

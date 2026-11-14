@@ -157,7 +157,7 @@ export default function PurchaseOrderList() {
               <TextInput
                 id="po-search"
                 type="search"
-                placeholder="Search PO ID, item, HSN, container, remarks..."
+                placeholder="Search PO ID, item, HSN, container, remarks…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -226,7 +226,7 @@ export default function PurchaseOrderList() {
               {list.loading && (
                 <tr>
                   <td colSpan={cols.colSpan} className="loading-row">
-                    <Spinner label="Loading purchase orders..." />
+                    <Spinner label="Loading purchase orders…" />
                   </td>
                 </tr>
               )}
@@ -261,16 +261,16 @@ export default function PurchaseOrderList() {
                   >
                     <td className="code">{doc.poNo}</td>
                     <td className="nowrap">{fmtDate(doc.poDate)}</td>
-                    <td>
+                    <td style={{ minWidth: 220 }}>
                       {first?.item}
                       {first && (first.subCategory || first.accessoriesItem) && (
-                        <span className="faint"> · {first.subCategory ?? [first.accessoriesItem, first.accessoryType].filter(Boolean).join(' · ')}</span>
+                        <span className="faint">, {first.subCategory ?? [first.accessoriesItem, first.accessoryType].filter(Boolean).join(', ')}</span>
                       )}
                       {more > 0 && <div className="faint">+ {more} more item{more === 1 ? '' : 's'}</div>}
                     </td>
-                    <td>{doc.vendor?.vendorName ?? '-'}</td>
+                    <td style={{ minWidth: 140 }}>{doc.vendor?.vendorName ?? '-'}</td>
                     {cols.show('uom') && <td>{doc.uom ?? 'Mixed'}</td>}
-                    <td className="num">{doc.orderQty == null ? <span className="faint">Mixed UOM</span> : fmtNum(doc.orderQty)}</td>
+                    <td className="num nowrap">{doc.orderQty == null ? <span className="faint">Mixed UOM</span> : fmtNum(doc.orderQty)}</td>
                     {cols.show('rate') && <td className="num">{single ? fmtNum(single.rate, { decimals: 4 }) : '-'}</td>}
                     <td className="num">
                       <strong>{fmtMoney(doc.totalAmount)}</strong>

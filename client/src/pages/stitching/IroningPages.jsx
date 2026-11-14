@@ -52,7 +52,7 @@ import DateRangeFilter from '../../components/DateRangeFilter.jsx';
 
 const n0 = (v) => fmtNum(v, { decimals: 0 });
 const num = (v) => Number(v || 0);
-const optionLabel = (o) => `${fmtOrderStyle(o)} · ${o.unit ?? o.sourceLabel}`;
+const optionLabel = (o) => `${fmtOrderStyle(o)}, ${o.unit ?? o.sourceLabel}`;
 
 const SOURCE_LABEL = {
   STITCHING_UNIT: 'Stitching unit',
@@ -220,7 +220,7 @@ export function IroningList() {
                 {totals && (
                   <tfoot>
                     <tr>
-                      <td colSpan={5}><strong>All matching entries</strong> <span className="faint">· damage {totals.damagePct}</span></td>
+                      <td colSpan={5}><strong>All matching entries</strong> <span className="faint">, damage {totals.damagePct}</span></td>
                       <td className="num"><strong>{n0(totals.pcsReceived)}</strong></td>
                       <td className="num"><strong>{n0(totals.pcsIroned)}</strong></td>
                       <td className="num"><strong>{n0(totals.pcsDamaged)}</strong></td>
@@ -274,7 +274,7 @@ function WaitingTable({ options }) {
       <table className="data">
         <thead>
           <tr>
-            <th>Order · Style · Unit</th>
+            <th>Order / Style / Unit</th>
             <th className="num">Stitched</th>
             <th className="num">Out for printing</th>
             <th className="num">Still to receive</th>
@@ -318,7 +318,7 @@ function SentToAlteration() {
   return (
     <>
       <p className="hint" style={{ marginTop: 0 }}>
-        Pieces rejected at ironing go to the Alteration Unit as a bag with the reason "Ironing damage". What it
+        Pieces rejected at ironing go to the Alteration Unit as a bag with the reason “Ironing damage”. What it
         cannot repair goes into the Rejected Register.
       </p>
       {rows.length === 0 ? (
@@ -392,7 +392,7 @@ export function IroningDetail() {
     load();
   }, [load]);
 
-  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading..." />;
+  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading…" />;
 
   async function remove() {
     setBusy(true);
@@ -710,8 +710,8 @@ function EntryModal({ ctx, options = [], existing, onClose, onSaved }) {
           <TextInput type="date" value={form.entryDate} max={ctx.today} onChange={(e) => set({ entryDate: e.target.value })} />
         </Field>
         {editing ? (
-          <Field label="Order · Style · From">
-            <div className="unit-fact">{existing.order?.orderNo} · {existing.style?.styleNo} · {whereFrom(existing)}</div>
+          <Field label="Order / Style / From">
+            <div className="unit-fact">{existing.order?.orderNo} / {existing.style?.styleNo} / {whereFrom(existing)}</div>
           </Field>
         ) : (
           <>
@@ -721,7 +721,7 @@ function EntryModal({ ctx, options = [], existing, onClose, onSaved }) {
               </select>
             </Field>
             <Field
-              label={fromAUnit ? 'Order · Style · From unit' : 'Order · Style'}
+              label={fromAUnit ? 'Order / Style / From unit' : 'Order / Style'}
               required
               hint={fromAUnit ? 'Units that have stitched the order.' : 'Orders with pieces sent back to ironing.'}
             >
@@ -758,7 +758,7 @@ function EntryModal({ ctx, options = [], existing, onClose, onSaved }) {
 
       {flow && (
         <p className="hint" style={{ margin: '0 0 10px' }}>
-          {fromAUnit ? 'Still at the unit' : 'Still to receive'}: <strong>{n0(flow.atUnit)}</strong> · Waiting at ironing: <strong>{n0(flow.balance)}</strong>
+          {fromAUnit ? 'Still at the unit' : 'Still to receive'}: <strong>{n0(flow.atUnit)}</strong>. Waiting at ironing: <strong>{n0(flow.balance)}</strong>
         </p>
       )}
 

@@ -120,7 +120,7 @@ export default function JobWorkDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading job..." />
+          <Spinner label="Loading job…" />
         </div>
       </div>
     );
@@ -233,14 +233,14 @@ export default function JobWorkDetail() {
         <div className="card-header">
           <span>Challans against this PO</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            PO {fmtNum(job.qty)} · sent {fmtNum(job.issuedQty)} · still to send {fmtNum(job.toSendQty)}{' '}
+            PO {fmtNum(job.qty)}, sent {fmtNum(job.issuedQty)}, still to send {fmtNum(job.toSendQty)}{' '}
             {job.uom}
           </span>
         </div>
         {(job.challans ?? []).length === 0 ? (
           <div className="card-body muted">
             No fabric has gone out yet. Once this PO is approved, issue fabric for{' '}
-            {meta.label.toLowerCase()} from Fabric Issue — rolls issued together go on one challan,
+            {meta.label.toLowerCase()} from Fabric Issue. Rolls issued together go on one challan,
             and several challans can be sent against one PO.
           </div>
         ) : (
@@ -289,7 +289,7 @@ export default function JobWorkDetail() {
                 table of their own below - a header field cannot carry three
                 rolls with three balances. */}
             {job.multiRoll ? (
-              <Detail label="Rolls" value={`${job.rollCount} rolls — see below`} />
+              <Detail label="Rolls" value={`${job.rollCount} rolls, listed below`} />
             ) : (
               <Detail label="Roll No" value={job.roll?.rollNo} mono />
             )}
@@ -326,7 +326,7 @@ export default function JobWorkDetail() {
           <div className="card-header">
             <span>Rolls on this job</span>
             <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-              {job.rollCount} roll(s) · {fmtNum(job.qty)} {job.uom} authorised
+              {job.rollCount} roll(s), {fmtNum(job.qty)} {job.uom} authorised
             </span>
           </div>
           <TableWrap>
@@ -353,7 +353,7 @@ export default function JobWorkDetail() {
                     <td className="num">{fmtNum(r.pendingQty)}</td>
                     <td className="num">
                       {fmtNum(r.receivedQty)}
-                      {r.fullyReturned && <span className="faint"> · back</span>}
+                      {r.fullyReturned && <span className="faint">, back</span>}
                     </td>
                   </tr>
                 ))}
@@ -368,7 +368,7 @@ export default function JobWorkDetail() {
         <div className="card-header">
           <span>Returns</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            {receipts.length} receipt(s) — each writes a stock ledger IN for what actually arrived
+            {receipts.length} receipt(s). Each writes a stock ledger IN for what actually arrived
           </span>
         </div>
         {receipts.length === 0 ? (
@@ -602,7 +602,7 @@ function ReceiveDialog({ job, onCancel, onDone }) {
         remarks: remarks || undefined,
       });
       onDone(
-        `${result.receipt.receiptNo} booked — ${fmtNum(qtyReceived)} ${job.uom} back` +
+        `${result.receipt.receiptNo} booked: ${fmtNum(qtyReceived)} ${job.uom} back` +
           (result.receipt.variationFlag
             ? `, ${job.meta.lossLabel.toLowerCase()} over the allowance. The roll is held for scrutiny.`
             : '.'),
@@ -633,7 +633,7 @@ function ReceiveDialog({ job, onCancel, onDone }) {
               (returnable.length > 1 && !rollLineId)
             }
           >
-            {busy ? 'Booking...' : 'Book the return'}
+            {busy ? 'Booking…' : 'Book the return'}
           </button>
         </>
       }
@@ -653,8 +653,8 @@ function ReceiveDialog({ job, onCancel, onDone }) {
               }}
               options={returnable.map((r) => ({
                 value: r.rollId,
-                label: `${r.rollNo} — ${fmtNum(r.pendingQty)} ${job.uom} at ${job.vendor?.vendorName ?? 'the vendor'}`
-                  + `${job.order?.orderNo ? ` · Order ${job.order.orderNo}` : ''}`,
+                label: `${r.rollNo}: ${fmtNum(r.pendingQty)} ${job.uom} at ${job.vendor?.vendorName ?? 'the vendor'}`
+                  + `${job.order?.orderNo ? `, Order ${job.order.orderNo}` : ''}`,
               }))}
             />
           </Field>

@@ -11,6 +11,8 @@ const Dashboard = lazy(() => import('../pages/Dashboard.jsx'));
 const ApprovalsHub = lazy(() => import('../pages/ApprovalsHub.jsx'));
 const Reports = lazy(() => import('../pages/reports/Reports.jsx'));
 const VendorPerformance = lazy(() => import('../pages/reports/VendorPerformance.jsx'));
+const CostAnalysis = lazy(() => import('../pages/reports/CostAnalysis.jsx'));
+const StyleContainerSummary = lazy(() => import('../pages/reports/StyleContainerSummary.jsx'));
 const Forbidden = lazy(() => import('../pages/Errors.jsx').then((m) => ({ default: m.Forbidden })));
 const NotFound = lazy(() => import('../pages/Errors.jsx').then((m) => ({ default: m.NotFound })));
 
@@ -50,6 +52,7 @@ const InventoryHub = lazy(() => import('../pages/inventory/InventoryHub.jsx'));
 const OpeningStockPage = lazy(() => import('../pages/inventory/OpeningStockPage.jsx'));
 const StockSummary = lazy(() => import('../pages/inventory/StockSummary.jsx'));
 const InventoryAnalysis = lazy(() => import('../pages/inventory/InventoryAnalysis.jsx'));
+const StockDetails = lazy(() => import('../pages/inventory/StockDetails.jsx'));
 const StockLedgerPage = lazy(() => import('../pages/inventory/StockLedgerPage.jsx'));
 const RollList = lazy(() => import('../pages/inventory/RollList.jsx'));
 const RollDetail = lazy(() => import('../pages/inventory/RollDetail.jsx'));
@@ -160,7 +163,7 @@ const guarded = (permission, element) => (
 function RouteLoading() {
   return (
     <div className="loading-row">
-      <Spinner label="Loading..." />
+      <Spinner label="Loading…" />
     </div>
   );
 }
@@ -202,6 +205,8 @@ export default function AppRoutes() {
           {/* Fourteen reports, one generic screen. Each report's own permission
               is checked by the API on every run. */}
           <Route path="/reports" element={guarded('REPORT.VIEW', <Reports />)} />
+          {/* Every stage, style-wise or container-wise; each stage behind its own register's VIEW. */}
+          <Route path="/summary" element={guarded('REPORT.VIEW', <StyleContainerSummary />)} />
           {/* Ask (the assistant) is switched off in the client for now. To bring
               it back, restore the AssistantPage import above and:
               <Route path="/assistant" element={guarded('ASSISTANT.VIEW', <AssistantPage />)} />
@@ -213,6 +218,14 @@ export default function AppRoutes() {
             element={(
               <RequirePermission permissions={['DYE_ISSUE.VIEW', 'PURCHASE_ORDER.VIEW', 'INVENTORY.VIEW']}>
                 <VendorPerformance />
+              </RequirePermission>
+            )}
+          />
+          <Route
+            path="/cost-analysis"
+            element={(
+              <RequirePermission permissions={['INVENTORY.VIEW']}>
+                <CostAnalysis />
               </RequirePermission>
             )}
           />
@@ -298,6 +311,7 @@ export default function AppRoutes() {
             )}
           />
           <Route path="/inventory/stock" element={guarded('INVENTORY.VIEW', <StockSummary />)} />
+          <Route path="/inventory/stock-details" element={guarded('INVENTORY.VIEW', <StockDetails />)} />
           {/* Either permission: QC holds only FABRIC_ROLL.VIEW and gets the
               inspection view; the screen offers the views the role may run. */}
           <Route

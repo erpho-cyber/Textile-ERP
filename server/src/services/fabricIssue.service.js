@@ -162,6 +162,8 @@ const INCLUDE = {
       stage: true,
       location: true,
       isHeld: true,
+      shade: true,
+      dyeLot: true,
       grn: { select: { id: true, grnNo: true } },
       vendor: { select: { id: true, vendorName: true } },
       inventoryItem: { select: { id: true, itemCode: true, description: true } },
@@ -758,6 +760,9 @@ export async function printView(id) {
           phone: true,
         },
       },
+      // The cutting requirement this issue draws against - quoted on the sheet,
+      // as the cutting challan's own terms ask.
+      cuttingChallanLine: { select: { lineNo: true, challan: { select: { challanNo: true } } } },
       jobWork: {
         select: {
           id: true,
@@ -839,6 +844,9 @@ export async function printView(id) {
     construction: m.roll.construction,
     width: m.roll.width,
     gsm: m.roll.gsm,
+    // Cutting matches pieces by shade; a sheet without it cannot be checked.
+    shade: m.shade ?? m.roll.shade ?? null,
+    dyeLot: m.dyeLot ?? m.roll.dyeLot ?? null,
   });
 
   const buyer = issue.order?.buyer;
@@ -895,6 +903,7 @@ export async function printView(id) {
       orderNo: issue.order?.orderNo ?? null,
       buyerName: issue.order?.buyer?.buyerName ?? null,
       styleNo: issue.style?.styleNo ?? null,
+      cuttingChallanNo: issue.cuttingChallanLine?.challan?.challanNo ?? null,
     },
     issuedBy: issue.issuedByName,
     issuedTo: issue.issuedToName,

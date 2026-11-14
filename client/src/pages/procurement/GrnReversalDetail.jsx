@@ -79,7 +79,7 @@ export default function GrnReversalDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading reversal..." />
+          <Spinner label="Loading reversal…" />
         </div>
       </div>
     );
@@ -194,7 +194,7 @@ export default function GrnReversalDetail() {
           <DetailGrid>
             <Detail
               label="GRN"
-              value={grn.grnNo ? <Link to={`/grns/${grn.id}`}>{grn.grnNo}</Link> : '—'}
+              value={grn.grnNo ? <Link to={`/grns/${grn.id}`}>{grn.grnNo}</Link> : '-'}
               mono
             />
             <Detail label="Bill No" value={grn.billNo} />
@@ -230,7 +230,7 @@ export default function GrnReversalDetail() {
             <Detail
               label="Posted"
               value={row.postedByName}
-              sub={row.postedAt ? fmtDateTime(row.postedAt) : 'not yet — nothing has moved'}
+              sub={row.postedAt ? fmtDateTime(row.postedAt) : 'not yet, nothing has moved'}
             />
             {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
           </DetailGrid>

@@ -19,7 +19,7 @@
  * ---------------------------------------------------------------------------
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -132,7 +132,7 @@ export function PlanApprovalList() {
               <TextInput
                 id="pa-search"
                 type="search"
-                placeholder="Search approval no, container, reason..."
+                placeholder="Search approval no, container, reason…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -183,7 +183,7 @@ export function PlanApprovalList() {
               {list.loading && (
                 <tr>
                   <td colSpan={9} className="loading-row">
-                    <Spinner label="Loading plan approvals..." />
+                    <Spinner label="Loading plan approvals…" />
                   </td>
                 </tr>
               )}
@@ -296,6 +296,18 @@ export function PlanApprovalForm({ rectifying, onSaved, onCancel }) {
     ordersApi.options().then(setOrders).catch(loadFailed(setOrders, 'orders'));
   }, []);
 
+  // Picking the order fills its container in, unless one has been typed.
+  const autoContainer = useRef('');
+  useEffect(() => {
+    if (!orderId || isRectification) return;
+    const auto = orders.find((o) => o.id === orderId)?.containerNo ?? '';
+    const current = form.getValues('containerNo');
+    if (!current || current === autoContainer.current) {
+      form.setValue('containerNo', auto, { shouldDirty: true, shouldValidate: Boolean(auto) });
+    }
+    autoContainer.current = auto;
+  }, [orderId, orders, form, isRectification]);
+
   useEffect(() => {
     if (!orderId) {
       setPlans([]);
@@ -335,7 +347,7 @@ export function PlanApprovalForm({ rectifying, onSaved, onCancel }) {
       onDismissBanner={() => setBanner('')}
       busy={busy}
       submitLabel={isRectification ? `Raise version ${rectifying.version + 1}` : 'Submit for approval'}
-      busyLabel="Submitting..."
+      busyLabel="Submitting…"
       onCancel={onCancel}
       footerNote={
         isRectification
@@ -367,7 +379,7 @@ export function PlanApprovalForm({ rectifying, onSaved, onCancel }) {
             required
             options={orders}
             getLabel={fmtOrderStyle}
-            placeholder="Choose the order..."
+            placeholder="Choose the order…"
             hint={isRectification ? 'Carried over from the rejected version.' : undefined}
           />
           {/* Carried from the plan being submitted. Typed rather than chosen -
@@ -378,7 +390,7 @@ export function PlanApprovalForm({ rectifying, onSaved, onCancel }) {
             name="planningId"
             label="Plan"
             options={plans}
-            getLabel={(p) => `${p.planNo} — ${fmtNum(p.plannedCuttingPcs ?? 0)} pcs`}
+            getLabel={(p) => `${p.planNo}, ${fmtNum(p.plannedCuttingPcs ?? 0)} pcs`}
             disabled={!orderId}
             placeholder={orderId ? 'No plan linked' : 'Choose an order first'}
             noOptionsLabel={
@@ -450,7 +462,7 @@ export function PlanApprovalDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading plan approval..." />
+          <Spinner label="Loading plan approval…" />
         </div>
       </div>
     );
@@ -462,7 +474,7 @@ export function PlanApprovalDetail() {
   return (
     <>
       <PageHeader
-        title={`${a.approvalNo} — version ${a.version}`}
+        title={`${a.approvalNo}, version ${a.version}`}
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/plan-approvals')}>
@@ -470,7 +482,7 @@ export function PlanApprovalDetail() {
             </button>
             {canEdit && editable.canRectify && (
               <button type="button" className="btn btn-primary" onClick={() => setRectifying(true)}>
-                Rectify — raise version {a.version + 1}
+                Rectify: raise version {a.version + 1}
               </button>
             )}
             {canEdit && editable.canRecall && (
@@ -533,8 +545,8 @@ export function PlanApprovalDetail() {
         <div className="card-header">
           <span>Version history</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            {versions.count} version(s) · current is v{versions.currentVersion}
-            {versions.approvedVersion ? ` · v${versions.approvedVersion} approved` : ''}
+            {versions.count} version(s), current is v{versions.currentVersion}
+            {versions.approvedVersion ? `, v${versions.approvedVersion} approved` : ''}
           </span>
         </div>
         <TableWrap>
@@ -636,7 +648,7 @@ export function PlanApprovalDetail() {
 
       {rectifying && (
         <Modal
-          title={`Rectify ${a.approvalNo} — raise version ${a.version + 1}`}
+          title={`Rectify ${a.approvalNo}: raise version ${a.version + 1}`}
           size="wide"
           onClose={() => setRectifying(false)}
         >
@@ -717,7 +729,7 @@ function DecisionDialog({ approval, mode, onCancel, onDone }) {
             onClick={go}
             disabled={busy || (config.needsReason && text.trim().length < 3)}
           >
-            {busy ? 'Working...' : config.confirm}
+            {busy ? 'Working…' : config.confirm}
           </button>
         </>
       }
@@ -727,7 +739,7 @@ function DecisionDialog({ approval, mode, onCancel, onDone }) {
 
         <p style={{ marginTop: 0 }}>
           {approval.order?.orderNo}
-          {approval.containerNo && ` / ${approval.containerNo}`} — version {approval.version},
+          {approval.containerNo && ` / ${approval.containerNo}`}, version {approval.version},
           prepared by {approval.preparedBy}
           {approval.planning && `, plan ${approval.planning.planNo}`}.
         </p>

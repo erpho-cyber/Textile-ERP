@@ -291,7 +291,7 @@ function HourView({ grid, slot, setSlot, cellProps, canWrite, filled }) {
         ))}
       </div>
       <p className="hint" style={{ margin: '6px 0 10px' }}>
-        {slot}: {filled} of {grid.rows.length} tailors filled · {n0(grid.slotTotals[slot] ?? 0)} pieces
+        {slot}: {filled} of {grid.rows.length} tailors filled, {n0(grid.slotTotals[slot] ?? 0)} pieces
       </p>
 
       <ul className="tailor-list">
@@ -302,7 +302,7 @@ function HourView({ grid, slot, setSlot, cellProps, canWrite, filled }) {
               <div className="tailor-who">
                 <div className="tailor-name">{r.empName}</div>
                 <div className="tailor-sub">
-                  {r.empId} · day {n0(r.total)}
+                  {r.empId}, day {n0(r.total)}
                   {r.offRoster && <span className="chip" style={{ marginLeft: 6 }}>not on the unit roster</span>}
                 </div>
               </div>

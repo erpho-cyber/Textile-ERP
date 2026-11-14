@@ -87,7 +87,7 @@ export default function OrderDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading order..." />
+          <Spinner label="Loading order…" />
         </div>
       </div>
     );
@@ -265,7 +265,7 @@ export default function OrderDetail() {
         <div className="card-header">
           <span>Material requirement</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            from the Style BOM · calculated by the server
+            from the Style BOM, calculated by the server
           </span>
         </div>
         <TableWrap>
@@ -532,7 +532,7 @@ function PricingDialog({ order, onCancel, onDone }) {
             Cancel
           </button>
           <button type="button" className="btn btn-primary" onClick={submit} disabled={busy}>
-            {busy ? 'Saving...' : 'Save'}
+            {busy ? 'Saving…' : 'Save'}
           </button>
         </>
       }
@@ -565,7 +565,7 @@ function PricingDialog({ order, onCancel, onDone }) {
               {(order.lines ?? []).map((l) => (
                 <tr key={l.id}>
                   <td>{l.lineNo}</td>
-                  <td className="mono">{l.style?.styleNo} {l.colorCode ? `· ${l.colorCode}` : ''}</td>
+                  <td className="mono">{l.style?.styleNo}{l.colorCode ? `, ${l.colorCode}` : ''}</td>
                   <td className="num">{fmtQty(l.orderQty)}</td>
                   <td className="num">
                     <TextInput
@@ -642,7 +642,7 @@ function ExcessDecisionDialog({ order, mode, onCancel, onDone }) {
             onClick={submit}
             disabled={busy || (!approving && text.trim().length < 3)}
           >
-            {busy ? 'Working...' : approving ? 'Approve' : 'Reject'}
+            {busy ? 'Working…' : approving ? 'Approve' : 'Reject'}
           </button>
         </>
       }
@@ -739,7 +739,7 @@ function AmendDialog({ order, onCancel, onDone }) {
             onClick={submit}
             disabled={busy || form.reason.trim().length < 5}
           >
-            {busy ? 'Recording...' : 'Record amendment'}
+            {busy ? 'Recording…' : 'Record amendment'}
           </button>
         </>
       }
@@ -862,7 +862,7 @@ function MeasurementSheets({ orderId, canEdit }) {
       <div className="card-body">
         {error && <Alert kind="error">{error}</Alert>}
 
-        {rows === null && <Spinner label="Loading attachments..." />}
+        {rows === null && <Spinner label="Loading attachments…" />}
 
         {rows !== null && rows.length === 0 && (
           <p className="muted" style={{ margin: 0 }}>

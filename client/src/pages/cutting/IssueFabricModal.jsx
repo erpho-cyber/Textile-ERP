@@ -28,6 +28,7 @@ import { Alert, CollapsibleField, Field, Modal, Spinner, TextArea, TextInput } f
 import TableWrap from '../../components/TableWrap.jsx';
 import { fmtNum, todayInput } from '../../utils/format.js';
 import { suggestRolls } from '../../utils/rollSuggest.js';
+import { inDepartment } from '../../utils/employees.js';
 import { loadFailed } from '../../services/loadFailures.js';
 
 /** The server's batch limit - see MAX_BATCH_ROLLS in fabricIssue.service.js. */
@@ -43,7 +44,8 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
   const [issuedByName, setIssuedByName] = useState('');
   // Who the fabric is handed to - the cutting contractor.
   const [issuedToId, setIssuedToId] = useState('');
-  const [issuedToName, setIssuedToName] = useState('');
+  // Starts from the challan's "Issue to"; matched to an employee once they load.
+  const [issuedToName, setIssuedToName] = useState(challan.issueToName ?? '');
   const [shadeMixReason, setShadeMixReason] = useState('');
   const [remarks, setRemarks] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -67,6 +69,17 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
       live = false;
     };
   }, [challan.orderId, line]);
+
+  // The challan's "Issue to", if it names a Cutting employee, selects them.
+  useEffect(() => {
+    const want = (challan.issueToName ?? '').trim().toLowerCase();
+    if (!want) return;
+    const match = inDepartment(employees, 'Cutting').find((e) => e.empName?.trim().toLowerCase() === want);
+    if (match) {
+      setIssuedToId(match.id);
+      setIssuedToName('');
+    }
+  }, [employees, challan.issueToName]);
 
   /**
    * The rolls worth showing: this fabric (same colour and UOM as the line)
@@ -171,7 +184,7 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
 
   return (
     <Modal
-      title={`Issue fabric — line ${line.lineNo}`}
+      title={`Issue fabric for line ${line.lineNo}`}
       size="wide"
       onClose={onClose}
       footer={
@@ -188,7 +201,7 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
       }
     >
       <p className="hint" style={{ marginTop: 0 }}>
-        {lineLabel} · <strong>{fmtNum(line.outstandingQty)} {line.uom}</strong> still to issue of{' '}
+        {lineLabel}, <strong>{fmtNum(line.outstandingQty)} {line.uom}</strong> still to issue of{' '}
         {fmtNum(line.requiredQty)}. Posting moves the fabric from the store to the cutting floor and
         cannot be undone here.
       </p>
@@ -241,10 +254,10 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
                         </td>
                         <td>
                           {r.rollNo}
-                          {r.forThisOrder === false && <span className="faint"> · other order</span>}
+                          {r.forThisOrder === false && <span className="faint">, other order</span>}
                         </td>
-                        <td>{[r.fabricName, r.colorCode, r.gsm].filter(Boolean).join(' · ')}</td>
-                        <td>{[r.shade, r.dyeLot].filter(Boolean).join(' / ') || '—'}</td>
+                        <td>{[r.fabricName, r.colorCode, r.gsm].filter(Boolean).join(', ')}</td>
+                        <td>{[r.shade, r.dyeLot].filter(Boolean).join(' / ') || '-'}</td>
                         <td className="num">{fmtNum(r.balanceQty)} {r.uom}</td>
                         <td className="num" style={{ width: 130 }}>
                           {picked && (
@@ -292,7 +305,7 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
                   setIssuedByName('');
                 }}
               >
-                <option value="">Choose the person issuing...</option>
+                <option value="">Choose the person issuing…</option>
                 {employees.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.empName} ({e.empId})
@@ -315,8 +328,8 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
                   setIssuedToName('');
                 }}
               >
-                <option value="">Choose who receives it...</option>
-                {employees.map((e) => (
+                <option value="">Choose who receives it…</option>
+                {inDepartment(employees, 'Cutting').map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.empName} ({e.empId})
                   </option>

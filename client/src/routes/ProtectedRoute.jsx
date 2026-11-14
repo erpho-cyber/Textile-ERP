@@ -15,7 +15,7 @@ function FullPageLoading() {
   return (
     <div className="auth-page">
       <div className="auth-card" style={{ textAlign: 'center' }}>
-        <Spinner label="Loading your session..." />
+        <Spinner label="Loading your session…" />
       </div>
     </div>
   );

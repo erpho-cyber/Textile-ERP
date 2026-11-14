@@ -107,7 +107,7 @@ export default function PlanningDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading plan..." />
+          <Spinner label="Loading plan…" />
         </div>
       </div>
     );
@@ -288,7 +288,7 @@ export default function PlanningDetail() {
         <div className="card-header">
           <span>Allotment lines</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            {lines.length} line(s) · {fmtQty(allocation.plannedQty)} pieces
+            {lines.length} line(s), {fmtQty(allocation.plannedQty)} pieces
           </span>
         </div>
         <TableWrap>
@@ -620,7 +620,7 @@ function FlowDialog({ plan, mode, onCancel, onDone }) {
             onClick={go}
             disabled={blocked}
           >
-            {busy ? 'Working...' : config.confirm}
+            {busy ? 'Working…' : config.confirm}
           </button>
         </>
       }

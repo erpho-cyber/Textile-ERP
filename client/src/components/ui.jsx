@@ -286,7 +286,7 @@ export function CollapsibleField({ label = 'Remarks', className = '', children }
  * fixed in the schema). Business dropdowns must use MasterSelect.
  */
 export const EnumSelect = forwardRef(function EnumSelect(
-  { error, options, placeholder = 'Select...', includeBlank = true, ...props },
+  { error, options, placeholder = 'Select…', includeBlank = true, ...props },
   ref,
 ) {
   return (
@@ -309,7 +309,7 @@ export const EnumSelect = forwardRef(function EnumSelect(
  * @param {string} listCode  A Master List code, e.g. 'ColorCode', 'UOM'
  */
 export const MasterSelect = forwardRef(function MasterSelect(
-  { listCode, error, placeholder = 'Select...', includeBlank = true, currentValue, filter, ...props },
+  { listCode, error, placeholder = 'Select…', includeBlank = true, currentValue, filter, ...props },
   ref,
 ) {
   const { values: all, loading, error: loadError } = useMasterList(listCode);
@@ -358,7 +358,7 @@ export const VarietySelect = forwardRef(function VarietySelect(
       ref={ref}
       listCode="AccessoryVariety"
       filter={(v) => !v.attributes?.item || v.attributes.item === accessoriesItem}
-      placeholder={accessoriesItem ? (placeholder ?? 'Select variety...') : 'Choose the item first'}
+      placeholder={accessoriesItem ? (placeholder ?? 'Select variety…') : 'Choose the item first'}
       disabled={!accessoriesItem || disabled}
       {...props}
     />
@@ -417,7 +417,7 @@ export const StationerySelect = forwardRef(function StationerySelect(
             }}
           />
           <button type="button" className="btn btn-sm btn-primary" disabled={busy || !draft.trim()} onClick={add}>
-            {busy ? 'Adding...' : 'Add'}
+            {busy ? 'Adding…' : 'Add'}
           </button>
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setAdding(false)}>
             Cancel
@@ -438,7 +438,7 @@ export const StationerySelect = forwardRef(function StationerySelect(
           name={name}
           onChange={onChange}
           disabled={disabled}
-          placeholder="Select stationery..."
+          placeholder="Select stationery…"
           {...props}
         />
       </div>
@@ -454,7 +454,7 @@ export const StationerySelect = forwardRef(function StationerySelect(
 
 /** Select backed by a record master's /options endpoint (Buyer, Vendor, ...). */
 export const RecordSelect = forwardRef(function RecordSelect(
-  { options = [], getValue = (o) => o.id, getLabel = (o) => o.name, error, placeholder = 'Select...', loading, ...props },
+  { options = [], getValue = (o) => o.id, getLabel = (o) => o.name, error, placeholder = 'Select…', loading, ...props },
   ref,
 ) {
   return (
@@ -576,7 +576,7 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Confirm', danger
             onClick={onConfirm}
             disabled={busy}
           >
-            {busy ? 'Working...' : confirmLabel}
+            {busy ? 'Working…' : confirmLabel}
           </button>
         </>
       }
@@ -719,7 +719,7 @@ export function MultiSelect({
   options = [],
   selected = [],
   onChange,
-  placeholder = 'Select...',
+  placeholder = 'Select…',
   emptyLabel = 'Nothing to choose from',
   id,
 }) {

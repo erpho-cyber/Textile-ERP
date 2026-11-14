@@ -2541,6 +2541,9 @@ export async function printView(id) {
     documentTitle: 'PURCHASE ORDER',
     poId: po.poId,
     poDate: po.poDate,
+    // Kept on the header; a single-line PO printed on its own still states them.
+    deliveryDate: po.header?.deliveryDate ?? null,
+    paymentTerms: po.header?.paymentTerms ?? null,
     orderMode: po.orderMode,
     status: po.status,
     approvalStatus: po.approvalStatus,

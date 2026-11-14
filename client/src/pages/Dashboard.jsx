@@ -186,7 +186,7 @@ export default function Dashboard() {
       {loading && !data && (
         <div className="card">
           <div className="loading-row">
-            <Spinner label="Loading the dashboard..." />
+            <Spinner label="Loading the dashboard…" />
           </div>
         </div>
       )}
@@ -345,7 +345,7 @@ function AttentionSection({ items }) {
                   <strong>{a.title}</strong>
                   <span>
                     {a.detail}
-                    {a.oldestAgeDays > 0 ? ` · oldest ${ageLabel(a.oldestAgeDays)}` : ''}
+                    {a.oldestAgeDays > 0 ? `, oldest ${ageLabel(a.oldestAgeDays)}` : ''}
                   </span>
                 </span>
                 <span className="attn-count">{fmtNum(a.count, { decimals: 0 })}</span>
@@ -384,7 +384,7 @@ function LowStockSection({ stock }) {
             max={Number(it.reorderLevel)}
             tone="is-bad"
             note={fmtNum(it.qty, { decimals: 0 })}
-            sub={`of ${fmtNum(it.reorderLevel, { decimals: 0 })} ${it.uom ?? ''} · short ${fmtNum(it.shortfall, { decimals: 0 })}`}
+            sub={`of ${fmtNum(it.reorderLevel, { decimals: 0 })} ${it.uom ?? ''}, short ${fmtNum(it.shortfall, { decimals: 0 })}`}
             to="/inventory"
           />
         ))}
@@ -431,7 +431,7 @@ function Bar({ label, value, max, sub, note, to, tone = '' }) {
       {sub && <span className="bar-sub">{sub}</span>}
     </>
   );
-  const title = `${label}: ${note ?? value}${sub ? ` · ${sub}` : ''}`;
+  const title = `${label}: ${note ?? value}${sub ? `, ${sub}` : ''}`;
   return to ? (
     <Link to={to} className="bar-row" title={title}>{body}</Link>
   ) : (
@@ -517,7 +517,7 @@ function ApprovalsSection({ approvals }) {
       {approvals.oldest && approvals.oldest.ageDays >= 3 && (
         <Alert kind="warning">
           {approvals.oldest.label} <strong>{approvals.oldest.documentNo}</strong> has been waiting{' '}
-          {ageLabel(approvals.oldest.ageDays)} — the longest of anything you can see. It is measured
+          {ageLabel(approvals.oldest.ageDays)}, the longest of anything you can see. It is measured
           across the document types this role may view, not the whole system.
         </Alert>
       )}

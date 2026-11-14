@@ -98,8 +98,8 @@ const schema = z.object({
  */
 const ORDER_MODES = [
   { value: '', label: 'Choose how this PO is bounded…' },
-  { value: 'AS_PER_STYLE', label: 'As per style — capped by the BOM requirement' },
-  { value: 'BULK', label: 'Bulk — deliberately not capped' },
+  { value: 'AS_PER_STYLE', label: 'As per style: capped by the BOM requirement' },
+  { value: 'BULK', label: 'Bulk: deliberately not capped' },
 ];
 
 /** Percent in the form, fraction on the wire. The server stores fractions. */
@@ -114,7 +114,7 @@ const quotationFits = (q, { orderId, item, subCategory, accessoriesItem }) =>
 
 /** "QT-002 — Rajasthan Fabrics — 10 oz @ 100.0000": who is quoting what, at what. */
 const fmtQuotationOption = (q) =>
-  `${q.quotationNo} — ${q.vendor?.vendorName ?? ''} — ${q.subCategory || q.accessoriesItem || q.item} @ ${fmtNum(q.rateQuoted, { decimals: 4 })}`;
+  `${q.quotationNo}, ${q.vendor?.vendorName ?? ''}, ${q.subCategory || q.accessoriesItem || q.item} @ ${fmtNum(q.rateQuoted, { decimals: 4 })}`;
 
 export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, onAddItem }) {
   const isNew = !purchaseOrder;
@@ -265,7 +265,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
     gsm && `${gsm} GSM`,
     form.watch('content'),
     form.watch('colorCode'),
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 
   /*
    * A HIDDEN FIELD MUST NOT KEEP ITS VALUE.
@@ -459,11 +459,11 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
       onDismissBanner={() => setBanner('')}
       busy={busy}
       submitLabel={isNew ? 'Raise purchase order' : 'Save changes'}
-      busyLabel={isNew ? 'Raising...' : 'Saving...'}
+      busyLabel={isNew ? 'Raising…' : 'Saving…'}
       onCancel={onCancel}
       footerNote={
         preview?.nextPoId && isNew
-          ? `Will be numbered ${preview.nextPoId} — the vendor's own series.`
+          ? `Will be numbered ${preview.nextPoId}, the vendor's own series.`
           : undefined
       }
       extraActions={
@@ -563,7 +563,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
             options={vendorOptions}
             loading={vendorOptions === null}
             getLabel={fmtVendor}
-            placeholder="Select vendor..."
+            placeholder="Select vendor…"
           />
 
           {/*
@@ -591,7 +591,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
               required
               includeBlank={false}
               options={ORDER_MODES}
-              hint="As per style caps the quantity at the BOM requirement plus the tolerance. Bulk is exempt — deliberately, and it is recorded as a choice."
+              hint="As per style caps the quantity at the BOM requirement plus the tolerance. Bulk is exempt deliberately, and it is recorded as a choice."
             />
           )}
         </>
@@ -602,7 +602,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
               <EnumSelect
                 id="bomMaterial"
                 options={materials.map((m, i) => ({ value: String(i), label: fmtBomMaterial(m) }))}
-                placeholder="Select material..."
+                placeholder="Select material…"
                 value={bomPick}
                 onChange={(e) => fillFromBom(e.target.value)}
               />
@@ -616,7 +616,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
               listCode="AccessoryVariety"
               filter={(v) => !v.attributes?.item || v.attributes.item === accessoriesItem}
               disabled={!accessoriesItem}
-              placeholder={accessoriesItem ? 'Select variety...' : 'Choose the item first'}
+              placeholder={accessoriesItem ? 'Select variety…' : 'Choose the item first'}
               hint="Which one - e.g. for a Button: 4-hole horn 18L. Add new ones in Dropdown Lists."
             />
           )}
@@ -644,7 +644,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
             min="0"
             hint={
               preview?.excess
-                ? `Ceiling ${preview.excess.ceilingPct}% — ${preview.excess.rule}`
+                ? `Ceiling ${preview.excess.ceilingPct}%: ${preview.excess.rule}`
                 : isAccessory
                   ? 'Accessories are held tighter than materials.'
                   : undefined
@@ -696,7 +696,7 @@ function ServerFigures({ preview, loading }) {
   if (loading && !preview) {
     return (
       <div style={{ marginTop: 16 }}>
-        <Spinner label="Checking the amount and the ceilings..." />
+        <Spinner label="Checking the amount and the ceilings…" />
       </div>
     );
   }

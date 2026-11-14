@@ -77,7 +77,7 @@ const COLUMNS = [
 const describeLine = (l) =>
   [l.subCategory, l.accessoriesItem, l.accessoryType, l.colorCode]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 
 export default function GrnList() {
   const { can } = useAuth();
@@ -150,7 +150,7 @@ export default function GrnList() {
               <TextInput
                 id="grn-search"
                 type="search"
-                placeholder="Search GRN no, bill no, roll no, item..."
+                placeholder="Search GRN no, bill no, roll no, item…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -201,7 +201,7 @@ export default function GrnList() {
               {list.loading && (
                 <tr>
                   <td colSpan={cols.colSpan + 1} className="loading-row">
-                    <Spinner label="Loading receipts..." />
+                    <Spinner label="Loading receipts…" />
                   </td>
                 </tr>
               )}
@@ -235,21 +235,21 @@ export default function GrnList() {
                       <td className="nowrap">{fmtDate(po.lastReceiptDate)}</td>
                       {cols.show('poDate') && <td className="nowrap">{fmtDate(po.poDate)}</td>}
                       {cols.show('container') && <td className="code">{po.containerNo ?? '-'}</td>}
-                      <td>{po.vendor?.vendorName ?? '-'}</td>
-                      <td>
+                      <td style={{ minWidth: 140 }}>{po.vendor?.vendorName ?? '-'}</td>
+                      <td style={{ minWidth: 220 }}>
                         {first?.item}
                         {first && describeLine(first) && (
-                          <span className="faint"> {'·'} {describeLine(first)}</span>
+                          <span className="faint">, {describeLine(first)}</span>
                         )}
                         {more > 0 && (
                           <div className="faint">+ {more} more line{more === 1 ? '' : 's'}</div>
                         )}
                       </td>
                       {cols.show('uom') && <td>{po.uom ?? 'Mixed'}</td>}
-                      <td className="num">
+                      <td className="num nowrap">
                         {po.orderQty == null ? <span className="faint">Mixed UOM</span> : fmtNum(po.orderQty)}
                       </td>
-                      <td className="num">
+                      <td className="num nowrap">
                         {po.receivedQty == null ? (
                           <span className="faint">Mixed UOM</span>
                         ) : (
@@ -259,7 +259,7 @@ export default function GrnList() {
                       <td className="num">
                         {po.receiptCount}
                         {po.billNos?.length > 0 && (
-                          <div className="faint">bill {po.billNos.slice(0, 3).join(', ')}{po.billNos.length > 3 ? '...' : ''}</div>
+                          <div className="faint nowrap">bill {po.billNos.slice(0, 3).join(', ')}{po.billNos.length > 3 ? '...' : ''}</div>
                         )}
                       </td>
                       {cols.show('amount') && <td className="num">{fmtMoney(po.totalAmount)}</td>}
@@ -313,7 +313,7 @@ export default function GrnList() {
                                   <td>
                                     {g.item}
                                     {g.poLine && describeLine(g.poLine) && (
-                                      <span className="faint"> {'·'} {describeLine(g.poLine)}</span>
+                                      <span className="faint">, {describeLine(g.poLine)}</span>
                                     )}
                                   </td>
                                   <td className="num">

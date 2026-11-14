@@ -170,7 +170,7 @@ function RulesTab({ can }) {
               <TextInput
                 id="er-search"
                 type="search"
-                placeholder="Search scope key or basis..."
+                placeholder="Search scope key or basis…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -231,7 +231,7 @@ function RulesTab({ can }) {
               {list.loading && (
                 <tr>
                   <td colSpan={9} className="loading-row">
-                    <Spinner label="Loading rules..." />
+                    <Spinner label="Loading rules…" />
                   </td>
                 </tr>
               )}
@@ -475,7 +475,7 @@ function RuleForm({ rule, onSaved, onCancel }) {
             hint={
               pctOnly
                 ? 'Not used: this document is judged on the percentage alone.'
-                : 'Past this, no authorisation can help — only a smaller quantity. Blank means no ceiling.'
+                : 'Past this, no authorisation can help, only a smaller quantity. Blank means no ceiling.'
             }
           />
           <Field
@@ -542,7 +542,7 @@ function ApprovalsTab({ can }) {
               <TextInput
                 id="ea-search"
                 type="search"
-                placeholder="Search document no, reason, requester..."
+                placeholder="Search document no, reason, requester…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -591,7 +591,7 @@ function ApprovalsTab({ can }) {
               {list.loading && (
                 <tr>
                   <td colSpan={11} className="loading-row">
-                    <Spinner label="Loading authorisations..." />
+                    <Spinner label="Loading authorisations…" />
                   </td>
                 </tr>
               )}
@@ -732,7 +732,7 @@ function ExcessDecisionDialog({ approval, mode, onCancel, onDone }) {
             onClick={go}
             disabled={busy || (rejecting && text.trim().length < 3)}
           >
-            {busy ? 'Working...' : rejecting ? 'Refuse' : 'Authorise'}
+            {busy ? 'Working…' : rejecting ? 'Refuse' : 'Authorise'}
           </button>
         </>
       }

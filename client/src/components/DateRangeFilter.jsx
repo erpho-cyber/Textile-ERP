@@ -59,7 +59,7 @@ export default function DateRangeFilter({
       <div className="date-range-inputs">
         <TextInput id={id} type="date" aria-label={fromLabel} value={from} max={to || undefined}
           onChange={(e) => setFilter(fromKey, e.target.value)} />
-        <span aria-hidden="true">–</span>
+        <span aria-hidden="true">to</span>
         <TextInput type="date" aria-label={toLabel} value={to} min={from || undefined}
           onChange={(e) => setFilter(toKey, e.target.value)} />
       </div>

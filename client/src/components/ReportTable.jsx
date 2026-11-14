@@ -60,7 +60,7 @@ export default function ReportTable({ report }) {
 /** One cell, rendered by the format the server declared. */
 export function ReportCell({ value, format }) {
   if (value === null || value === undefined || value === '') {
-    return <span className="faint">—</span>;
+    return <span className="faint">-</span>;
   }
   switch (format) {
     case 'qty':

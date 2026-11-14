@@ -1381,6 +1381,12 @@ export async function receive(id, input, actor) {
               documentId: { in: priorReceipts.map((r) => r.id) },
               direction: 'OUT',
               location: returningFrom,
+              // `sent` is THIS roll's on a multi-roll lot, so what has left
+              // must be this roll's too. Summed across the lot, the second
+              // roll back found the first roll's metres already "left",
+              // went negative, and never left the job worker at all - the
+              // cloth was then counted both there and in the store.
+              ...(line ? { rollId: returningRoll.id } : {}),
             },
             _sum: { qty: true },
           })
@@ -1757,6 +1763,8 @@ export async function printView(id) {
       rate: D(job.rate).toFixed(4),
       amount: D(job.amount).toFixed(2),
       receivedQty: D(job.receivedQty).toFixed(4),
+      // What the job worker is expected to send back, after the allowed loss.
+      expectedReturnQty: job.expectedReturnQty != null ? D(job.expectedReturnQty).toFixed(4) : null,
       lossLabel: meta.lossLabel,
       shrinkagePctDisplay: D(job.shrinkagePct).mul(100).toDecimalPlaces(2).toFixed(2),
       standardShrinkagePctDisplay: D(job.standardShrinkageAllowed)

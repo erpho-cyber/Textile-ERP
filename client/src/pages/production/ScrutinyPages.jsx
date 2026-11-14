@@ -76,7 +76,7 @@ function DecisionBadge({ decision, locked }) {
   const cls =
     decision === 'ACCEPT' ? 'state-approved' : decision === 'REJECT' ? 'state-rejected' : 'state-rectification';
   return (
-    <span className={`state-badge ${cls}`} title={locked ? 'Finalised' : 'Proposed — not yet finalised'}>
+    <span className={`state-badge ${cls}`} title={locked ? 'Finalised' : 'Proposed, not yet finalised'}>
       {fmtEnum(decision)}
       {!locked && ' (draft)'}
     </span>
@@ -140,7 +140,7 @@ export function ScrutinyList() {
               <TextInput
                 id="fs-search"
                 type="search"
-                placeholder="Search scrutiny no, defect, checker..."
+                placeholder="Search scrutiny no, defect, checker…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -193,7 +193,7 @@ export function ScrutinyList() {
               {list.loading && (
                 <tr>
                   <td colSpan={10} className="loading-row">
-                    <Spinner label="Loading scrutinies..." />
+                    <Spinner label="Loading scrutinies…" />
                   </td>
                 </tr>
               )}
@@ -230,7 +230,7 @@ export function ScrutinyList() {
                     <td>
                       {s.isLocked ? (
                         <span className="faint">
-                          locked{s.amended ? ` · ${s.amendmentCount} amendment(s)` : ''}
+                          locked{s.amended ? `, ${s.amendmentCount} amendment(s)` : ''}
                         </span>
                       ) : (
                         <StateBadge state="DRAFT" />
@@ -377,7 +377,7 @@ function ScrutinyForm({ onSaved, onCancel }) {
       onDismissBanner={() => setBanner('')}
       busy={busy}
       submitLabel="Record the finding"
-      busyLabel="Recording..."
+      busyLabel="Recording…"
       onCancel={onCancel}
       footerNote="This records what QC found. It does nothing to the roll until the Director finalises a decision."
     >
@@ -391,7 +391,7 @@ function ScrutinyForm({ onSaved, onCancel }) {
             required
             options={rolls}
             getLabel={(r) => r.label}
-            placeholder="Choose the roll inspected..."
+            placeholder="Choose the roll inspected…"
           />
           <RHFRecordSelect
             form={form}
@@ -400,7 +400,7 @@ function ScrutinyForm({ onSaved, onCancel }) {
             required
             options={orders}
             getLabel={fmtOrderStyle}
-            placeholder="Choose the order..."
+            placeholder="Choose the order…"
           />
           <RHFMasterSelect form={form} name="defectType" label="Defect type" listCode="DefectType" required />
           <RHFQty form={form} name="qtyAffected" label="Qty affected" required uom={preview?.roll.uom} />
@@ -414,7 +414,7 @@ function ScrutinyForm({ onSaved, onCancel }) {
             label="Checked by"
             options={employees}
             getLabel={(e) => `${e.empName} (${e.empId})`}
-            placeholder="Choose the checker..."
+            placeholder="Choose the checker…"
           />
           <RHFInput
             form={form}
@@ -490,7 +490,7 @@ export function ScrutinyDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading scrutiny..." />
+          <Spinner label="Loading scrutiny…" />
         </div>
       </div>
     );
@@ -562,7 +562,7 @@ export function ScrutinyDetail() {
           s.roll && {
             label: 'Roll',
             value: s.roll.rollNo,
-            sub: `${fmtEnum(s.roll.stage)}${s.roll.isHeld ? ' · held' : ''}`,
+            sub: `${fmtEnum(s.roll.stage)}${s.roll.isHeld ? ', held' : ''}`,
             to: `/inventory/rolls/${s.roll.id}`,
           },
           { label: 'Scrutiny', value: s.scrutinyNo, sub: fmtEnum(s.decision), current: true },
@@ -620,7 +620,7 @@ export function ScrutinyDetail() {
                         <td className="num">
                           {fmtNum(d.qty)} {d.uom}
                         </td>
-                        <td>{d.remarks ?? '-'}</td>
+                        <td className="wrap">{d.remarks ?? '-'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -656,12 +656,12 @@ export function ScrutinyDetail() {
                   <tr key={a.id}>
                     <td className="faint">{a.amendmentNo}</td>
                     <td className="nowrap">{fmtDateTime(a.amendedAt)}</td>
-                    <td>{a.reason}</td>
+                    <td className="wrap">{a.reason}</td>
                     <td>
                       {Object.keys(a.changes?.after ?? {}).map((field) => (
                         <div key={field}>
-                          <strong>{field}</strong>: {String(a.changes.before[field] ?? '—')} →{' '}
-                          {String(a.changes.after[field] ?? '—')}
+                          <strong>{field}</strong>: {String(a.changes.before[field] ?? '-')} →{' '}
+                          {String(a.changes.after[field] ?? '-')}
                         </div>
                       ))}
                     </td>
@@ -830,7 +830,7 @@ function FinaliseDialog({ scrutiny, onCancel, onDone }) {
             onClick={go}
             disabled={busy || !defectsOk}
           >
-            {busy ? 'Working...' : `Finalise as ${fmtEnum(decision)}`}
+            {busy ? 'Working…' : `Finalise as ${fmtEnum(decision)}`}
           </button>
         </>
       }
@@ -839,7 +839,7 @@ function FinaliseDialog({ scrutiny, onCancel, onDone }) {
         <Alert kind="error">{error}</Alert>
 
         <p style={{ marginTop: 0 }}>
-          <strong>{scrutiny.defectType}</strong> on roll {scrutiny.roll?.rollNo} —{' '}
+          <strong>{scrutiny.defectType}</strong> on roll {scrutiny.roll?.rollNo}:{' '}
           {fmtNum(scrutiny.qtyAffected)} {scrutiny.uom} affected
           {scrutiny.affectedPctOfRoll && `, ${scrutiny.affectedPctOfRoll}% of the roll`}.
         </p>
@@ -875,7 +875,7 @@ function FinaliseDialog({ scrutiny, onCancel, onDone }) {
             </h4>
             <p className="hint" style={{ marginTop: 0 }}>
               {needsDefects
-                ? `A ${fmtEnum(decision).toLowerCase()} needs at least one finding — which roll, how much, and what the defect was.`
+                ? `A ${fmtEnum(decision).toLowerCase()} needs at least one finding: which roll, how much, and what the defect was.`
                 : 'Optional for an accept, but worth recording if anything was found.'}
             </p>
 
@@ -1033,7 +1033,7 @@ function AmendDialog({ scrutiny, onCancel, onDone }) {
             onClick={go}
             disabled={busy || nothingChanged || reason.trim().length < 3}
           >
-            {busy ? 'Working...' : 'Record the amendment'}
+            {busy ? 'Working…' : 'Record the amendment'}
           </button>
         </>
       }
@@ -1043,7 +1043,7 @@ function AmendDialog({ scrutiny, onCancel, onDone }) {
 
         <p style={{ marginTop: 0 }}>
           This record is locked. An amendment writes what it says now onto the amendment trail, and
-          then applies the change — so the original stays recoverable.
+          then applies the change, so the original stays recoverable.
         </p>
 
         <Field label="Reason" required>
@@ -1093,7 +1093,7 @@ function AmendDialog({ scrutiny, onCancel, onDone }) {
 
         {decision && decision !== scrutiny.decision && (
           <Alert kind="warning">
-            Changing the decision also moves the roll — an amendment that said &ldquo;actually,
+            Changing the decision also moves the roll: an amendment that said &ldquo;actually,
             reject&rdquo; and left the roll released would be worse than no amendment at all.
           </Alert>
         )}

@@ -218,7 +218,7 @@ export default function ColourwayGrid({ grid, onChange, currency, disabled }) {
             <div style={{ minWidth: 180 }}>
               <EnumSelect
                 options={unusedSizes}
-                placeholder="Add a size column..."
+                placeholder="Add a size column…"
                 value=""
                 onChange={(e) => e.target.value && onChange({ ...grid, sizes: [...grid.sizes, e.target.value] })}
               />

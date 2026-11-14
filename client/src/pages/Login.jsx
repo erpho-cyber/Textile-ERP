@@ -91,13 +91,8 @@ export default function Login() {
           style={{ width: '100%', marginTop: 8 }}
           disabled={isSubmitting}
         >
-          {isSubmitting ? 'Signing in...' : 'Sign in'}
+          {isSubmitting ? 'Signing in…' : 'Sign in'}
         </button>
-
-        <p className="faint" style={{ fontSize: 11.5, marginTop: 16, marginBottom: 0 }}>
-          Access is granted by role. If a screen is missing, your role does not include it - ask the
-          administrator rather than sharing an account.
-        </p>
       </form>
     </div>
   );

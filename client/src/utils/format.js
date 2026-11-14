@@ -194,12 +194,12 @@ const ACRONYMS = new Set([
  * per-stage order lists, so both shapes are read.
  */
 export function fmtOrder(o) {
-  return [o?.orderNo, orderBuyer(o)].filter(Boolean).join(' · ');
+  return [o?.orderNo, orderBuyer(o)].filter(Boolean).join(', ');
 }
 
 /** fmtOrder with the style between - "SO-00150 · ST-221 · Demo Retail BV (DRB)". */
 export function fmtOrderStyle(o) {
-  return [o?.orderNo, o?.style?.styleNo ?? o?.styleNo, orderBuyer(o)].filter(Boolean).join(' · ');
+  return [o?.orderNo, o?.style?.styleNo ?? o?.styleNo, orderBuyer(o)].filter(Boolean).join(', ');
 }
 
 /** A BOM material an order needs - "Accessories / Button · Navy · 510 Pcs". */
@@ -209,7 +209,7 @@ export function fmtBomMaterial(m) {
     [m.itemCategory, what].filter(Boolean).join(' / '),
     m.colorCode,
     `${fmtNum(m.qty, { decimals: 4 })} ${m.uom}`,
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 }
 
 function orderBuyer(o) {

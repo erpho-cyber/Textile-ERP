@@ -225,7 +225,7 @@ export default function MasterPage({ descriptor, renderExtraForm, buildSubmitPay
             loading={!recordOptions[f.resource]}
             getValue={(o) => o.id}
             getLabel={fmtBuyer}
-            placeholder="Select buyer..."
+            placeholder="Select buyer…"
             {...common}
           />
         );
@@ -362,7 +362,7 @@ export default function MasterPage({ descriptor, renderExtraForm, buildSubmitPay
               {list.loading && (
                 <tr>
                   <td colSpan={cols.colSpan + (canEdit || canDelete ? 1 : 0)} className="loading-row">
-                    <Spinner label="Loading..." />
+                    <Spinner label="Loading…" />
                   </td>
                 </tr>
               )}
@@ -461,7 +461,7 @@ export default function MasterPage({ descriptor, renderExtraForm, buildSubmitPay
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={formState.isSubmitting}>
-                {formState.isSubmitting ? 'Saving...' : 'Save'}
+                {formState.isSubmitting ? 'Saving…' : 'Save'}
               </button>
             </div>
           </form>

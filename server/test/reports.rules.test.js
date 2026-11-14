@@ -27,23 +27,26 @@ const readRepoFile = (rel) =>
 const EXPECTED = [
   // Removed: Order status, Order book, Pending GRNs, Inventory, Roll-wise
   // stock, Dyeing status, Printing status, Cutting issue status, Planning
-  // status, PO status, Scrutiny status and Plan approval status.
-  'fabric-issued',
+  // status, PO status, Scrutiny status, Plan approval status, Fabric issued,
+  // Inward inspection, Sent for dyeing, External QC by agency, Stock movement
+  // statement and Consumption vs costing.
   // Planned vs actual fabric per style, from posted cutting issues.
   'cutting-efficiency',
   // Stock on hand, valued first-in first-out, layer by layer.
   'stock-valuation',
-  // Inventory analysis: stock by supplier, supplier yield, inward inspection.
+  // Inventory analysis: stock by supplier, supplier yield.
   'supplier-stock',
   'supplier-yield',
-  'inward-inspection',
+  // Stock details: stage-wise, product-wise, SKU-wise.
+  'stock-by-stage',
+  'stock-by-product',
+  'stock-by-sku',
   // Ironing: daily output by ironer and order, and the balance waiting.
   'ironing-daily',
   'ironing-balance',
-  // Phase 4: External QC by order / agency / reason and the Checker Report.
+  // Phase 4: External QC by order / reason and the Checker Report.
   // The Alteration Unit reports and the finishing pipeline were removed.
   'external-qc-by-order',
-  'external-qc-by-agency',
   'external-qc-by-reason',
   'checker-report',
   // Vendor performance: job workers' shrinkage and punctuality, suppliers'
@@ -51,6 +54,8 @@ const EXPECTED = [
   'jobworker-performance',
   'supplier-delivery',
   'defect-reasons',
+  // Stock and cost analysis.
+  'below-reorder',
 ];
 
 /**
@@ -115,6 +120,8 @@ describe('Reports - no report exists for an out-of-scope module', () => {
       'IRONING',
       // Phase 4.
       'EXTERNAL_QC', 'ALTERATION', 'REJECTED_REGISTER',
+      // Consumption vs costing reads cost sheets.
+      'COST_SHEET',
     ]);
 
     for (const [key, report] of Object.entries(REPORTS)) {
@@ -423,5 +430,110 @@ describe('Vendor performance - defect reasons show only the stages you may view'
   test('the report runs under a permission everyone with Reports holds, and gates inside', () => {
     assert.equal(REPORTS['defect-reasons'].permission, 'REPORT.VIEW');
     assert.ok(REPORTS['defect-reasons'].filters.includes('qcStage'));
+  });
+});
+
+// ---------------------------------------------------------------------------
+//  Stock details - where a holding sits
+// ---------------------------------------------------------------------------
+
+describe('Stock details - the stage of a holding', async () => {
+  const { stageOf, productOf, STAGES } = (await import('../src/services/reports.stock.js'))._internal;
+
+  test('the location decides first', () => {
+    assert.equal(stageOf('AT DYEING VENDOR', { stage: 'RAW' }), 'atDyer');
+    assert.equal(stageOf('AT PRINTING VENDOR', { stage: 'DYED' }), 'atPrinter');
+    assert.equal(stageOf('CUTTING FLOOR', { stage: 'ISSUED_TO_CUTTING', isHeld: true }), 'cutting');
+  });
+
+  test('"with job worker" is the dyer or the printer by the roll\'s own stage', () => {
+    assert.equal(stageOf('WITH JOB WORKER', { stage: 'ISSUED_FOR_DYEING' }), 'atDyer');
+    assert.equal(stageOf('WITH JOB WORKER', { stage: 'ISSUED_FOR_PRINTING' }), 'atPrinter');
+    assert.equal(stageOf('WITH JOB WORKER', { stage: 'DYED' }), 'jobWorker');
+  });
+
+  test('in the store: held before dyed or printed, and undyed otherwise', () => {
+    assert.equal(stageOf('MAIN STORE', { stage: 'DYED', isHeld: true }), 'held');
+    assert.equal(stageOf('MAIN STORE', { stage: 'SCRUTINY_HOLD' }), 'held');
+    assert.equal(stageOf('MAIN STORE', { stage: 'REJECTED' }), 'held');
+    assert.equal(stageOf('REMNANT STORE', { stage: 'DYED' }), 'dyed');
+    assert.equal(stageOf('MAIN STORE', { stage: 'PRINTED' }), 'printed');
+    assert.equal(stageOf('MAIN STORE', { stage: 'RAW' }), 'store');
+    assert.equal(stageOf(null, null), 'store');
+  });
+
+  test('an accessory, with no roll, is in the store or on the cutting floor', () => {
+    assert.equal(stageOf('MAIN STORE'), 'store');
+    assert.equal(stageOf('CUTTING FLOOR'), 'cutting');
+  });
+
+  test('the product is the item and its sub-category', () => {
+    assert.equal(productOf({ itemCategory: 'Fabric', subCategory: 'Canvas' }), 'Fabric Canvas');
+    assert.equal(productOf({ itemCategory: 'Accessories', subCategory: '', accessoriesItem: 'Zip' }), 'Accessories Zip');
+    assert.equal(productOf(null), 'Unassigned fabric');
+  });
+
+  test('every stage has a filter code the validator accepts', async () => {
+    const { reportQuery } = await import('../src/validators/report.validator.js');
+    for (const s of STAGES) {
+      assert.equal(reportQuery.parse({ stockStage: s.code }).stockStage, s.code);
+    }
+    assert.throws(() => reportQuery.parse({ stockStage: 'atDyer' }));
+  });
+});
+
+/**
+ * Below reorder level - how ledger rows become usual consumption, with no
+ * database.
+ */
+describe('Ledger rows are netted per document', async () => {
+  const { netMovements } = (await import('../src/services/reports.cost.js'))._internal;
+  const row = (documentId, documentType, direction, qty, value, itemId = 'i1', entryDate = '2026-11-02') => ({
+    itemId, documentId, documentType, direction, entryDate,
+    qtyIn: direction === 'IN' ? qty : 0,
+    qtyOut: direction === 'OUT' ? qty : 0,
+    value,
+  });
+
+  test('a transfer between locations is not a movement', () => {
+    const m = netMovements([
+      row('fi1', 'FABRIC_ISSUE', 'OUT', 100, 10000),
+      row('fi1', 'FABRIC_ISSUE', 'IN', 100, 10000),
+    ]).get('i1');
+    assert.equal(m.outQty.toFixed(2), '0.00');
+    assert.equal(m.inQty.toFixed(2), '0.00');
+    assert.equal(m.last, null);
+  });
+
+  test('a cutting receipt nets to what was used, not what left the floor', () => {
+    // 100 off the floor, 12 back to the store as remainder, 3 as a remnant roll.
+    const m = netMovements([
+      row('cpr1', 'CUT_PIECES_RECEIPT', 'OUT', 100, 10000),
+      row('cpr1', 'CUT_PIECES_RECEIPT', 'IN', 12, 1200),
+      row('cpr1', 'CUT_PIECES_RECEIPT', 'IN', 3, 300),
+    ]).get('i1');
+    assert.equal(m.outQty.toFixed(2), '85.00');
+    assert.equal(m.outValue.toFixed(2), '8500.00');
+  });
+
+  test('receipts are purchases; a reversal reduces them', () => {
+    const m = netMovements([
+      row('g1', 'GRN', 'IN', 500, 50000),
+      row('r1', 'GRN_REVERSAL', 'OUT', 50, 5000),
+    ]).get('i1');
+    assert.equal(m.purchasedQty.toFixed(2), '450.00');
+    assert.equal(m.purchasedValue.toFixed(2), '45000.00');
+    assert.equal(m.outQty.toFixed(2), '0.00');
+  });
+
+  test('quantity and value are netted separately', () => {
+    // A dyeing receipt: 5 lost to shrinkage, 2,000 of dyeing added.
+    const m = netMovements([
+      row('d1', 'DYEING_RECEIPT', 'OUT', 100, 10000),
+      row('d1', 'DYEING_RECEIPT', 'IN', 95, 12000),
+    ]).get('i1');
+    assert.equal(m.outQty.toFixed(2), '5.00');
+    assert.equal(m.inValue.toFixed(2), '2000.00');
+    assert.equal(m.outValue.toFixed(2), '0.00');
   });
 });

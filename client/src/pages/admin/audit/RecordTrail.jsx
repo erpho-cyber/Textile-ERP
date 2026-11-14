@@ -65,7 +65,7 @@ export default function RecordTrail({ tableName, recordId }) {
           )}
         </div>
         <div className="muted" style={{ fontSize: 12.5 }}>
-          {data.counts.writes} edit(s) · {data.counts.decisions} decision(s) ·{' '}
+          {data.counts.writes} edit(s), {data.counts.decisions} decision(s),{' '}
           {data.counts.amendments} amendment(s)
         </div>
       </div>

@@ -1232,10 +1232,15 @@ export async function printView(id) {
     gatePassDate: gp.gatePassDate,
     type: gp.type,
     status: gp.status,
+    // What the guard checks the lorry against, and when it crossed the gate.
+    vehicleNo: gp.vehicleNo,
+    driverName: gp.driverName,
+    movementTime: gp.movementTime,
     party: {
       name: gp.partyName,
       vendorCode: gp.vendor?.vendorCode ?? null,
       address: gp.vendor?.address ?? null,
+      pinCode: gp.vendor?.pinCode ?? null,
       gstNo: gp.vendor?.gstNo ?? null,
       contactPerson: gp.vendor?.contactPerson ?? null,
       phone: gp.vendor?.phone ?? null,

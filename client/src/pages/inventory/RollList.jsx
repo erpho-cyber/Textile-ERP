@@ -205,7 +205,7 @@ export default function RollList() {
               <TextInput
                 id="roll-search"
                 type="search"
-                placeholder="Search roll no, fabric, color, shade, lot..."
+                placeholder="Search roll no, fabric, color, shade, lot…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -305,7 +305,7 @@ export default function RollList() {
               {list.loading && (
                 <tr>
                   <td colSpan={cols.colSpan + (canSelect ? 1 : 0)} className="loading-row">
-                    <Spinner label="Loading rolls..." />
+                    <Spinner label="Loading rolls…" />
                   </td>
                 </tr>
               )}
@@ -480,7 +480,7 @@ function ReverseBatchDialog({ count, onCancel, onSettled, run }) {
               onClick={go}
               disabled={busy || !reason.trim()}
             >
-              {busy ? 'Reversing...' : `Reverse ${count} roll(s)`}
+              {busy ? 'Reversing…' : `Reverse ${count} roll(s)`}
             </button>
           )}
         </>
@@ -569,7 +569,7 @@ function InspectBatchDialog({ count, onCancel, onSettled, run }) {
           </button>
           {!report && (
             <button type="button" className="btn btn-primary" onClick={go} disabled={busy}>
-              {busy ? 'Saving...' : `Mark ${count} roll(s) ${status === 'PASSED' ? 'passed' : 'failed'}`}
+              {busy ? 'Saving…' : `Mark ${count} roll(s) ${status === 'PASSED' ? 'passed' : 'failed'}`}
             </button>
           )}
         </>

@@ -35,7 +35,7 @@
  * ---------------------------------------------------------------------------
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useResourceList } from '../../hooks/useResourceList.js';
@@ -96,7 +96,7 @@ function LineTable({ lines = [] }) {
                 <td>
                   {l.description ?? l.accessoriesItem ?? l.subCategory ?? l.itemCategory}
                   {/* Which button: the line an 18L and a 24L button split into. */}
-                  {l.accessoryType && <span className="muted"> · {l.accessoryType}</span>}
+                  {l.accessoryType && <span className="muted">, {l.accessoryType}</span>}
                   {/* The multiplication, in words, so a signed figure can always
                       be re-checked by hand. */}
                   {l.requirementBasis && <div className="faint small">{l.requirementBasis}</div>}
@@ -135,7 +135,7 @@ function SkippedNotice({ skipped = [] }) {
           <li key={i}>
             {s.itemCategory}
             {s.accessoriesItem ? ` / ${s.accessoriesItem}` : ''}
-            {s.accessoryType ? ` / ${s.accessoryType}` : ''} — {s.reason}
+            {s.accessoryType ? ` / ${s.accessoryType}` : ''}: {s.reason}
           </li>
         ))}
       </ul>
@@ -287,6 +287,8 @@ function CreateMaterialPlanModal({ onClose, onSaved }) {
   const [orderId, setOrderId] = useState('');
   const [planDate, setPlanDate] = useState(todayInput());
   const [containerNo, setContainerNo] = useState('');
+  /** The container last filled in from an order, so a typed one is never replaced. */
+  const autoContainer = useRef('');
   const [remarks, setRemarks] = useState('');
 
   const [preview, setPreview] = useState(null);
@@ -295,8 +297,10 @@ function CreateMaterialPlanModal({ onClose, onSaved }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    // options(), not list(): it carries each order's container (see
+    // withContainers in buyerOrder.service.js) for the field below.
     ordersApi
-      .list({ pageSize: 100 })
+      .options()
       .then((r) => setOrderOptions(Array.isArray(r) ? r : (r?.rows ?? [])))
       .catch(loadFailed(setOrderOptions, 'orders'));
   }, []);
@@ -380,11 +384,17 @@ function CreateMaterialPlanModal({ onClose, onSaved }) {
           */}
           <RecordSelect
             value={orderId}
-            onChange={(e) => setOrderId(e.target.value)}
+            onChange={(e) => {
+              setOrderId(e.target.value);
+              // The order's container, unless one has been typed.
+              const auto = orderOptions.find((o) => o.id === e.target.value)?.containerNo ?? '';
+              setContainerNo((c) => (!c || c === autoContainer.current ? auto : c));
+              autoContainer.current = auto;
+            }}
             options={orderOptions}
             getValue={(o) => o.id}
             getLabel={fmtOrderStyle}
-            placeholder="Select an order..."
+            placeholder="Select an order…"
           />
         </Field>
         <Field label="Plan date">
@@ -480,7 +490,7 @@ export function MaterialPlanDetail() {
   return (
     <>
       <PageHeader
-        title={`${row.planNo} — material plan`}
+        title={`Material plan ${row.planNo}`}
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/material-plans')}>
@@ -539,7 +549,7 @@ export function MaterialPlanDetail() {
         <div className="card-body">
           <p className="muted dash-sub" style={{ marginTop: 0 }}>
             Worked out from the style BOM when this plan was raised, and frozen. Editing the Style
-            Master will not change these figures — raise the next version instead.
+            Master will not change these figures. Raise the next version instead.
           </p>
           <LineTable lines={row.lines} />
         </div>
@@ -604,7 +614,7 @@ function DriftPanel({ drift }) {
                   <td>{c.item}</td>
                   <td>{fmtEnum(c.kind)}</td>
                   <td className="num nowrap">
-                    {c.was ? fmtNum(c.was) : '—'} → {c.now ? fmtNum(c.now) : '—'} {c.uom ?? ''}
+                    {c.was ? fmtNum(c.was) : '-'} → {c.now ? fmtNum(c.now) : '-'} {c.uom ?? ''}
                   </td>
                 </tr>
               ))}

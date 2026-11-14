@@ -18,7 +18,7 @@ import TableWrap from '../../../components/TableWrap.jsx';
  */
 function Value({ value }) {
   if (value === null || value === undefined || value === '') {
-    return <span className="muted">— empty —</span>;
+    return <span className="muted">(empty)</span>;
   }
   if (typeof value === 'boolean') return <span>{value ? 'Yes' : 'No'}</span>;
   if (typeof value === 'object') {
@@ -59,8 +59,8 @@ export default function ChangeTable({ changes, emptyMessage = 'No field values c
           {changes.map((c) => (
             <tr key={c.field}>
               <td>{humanField(c.field)}</td>
-              <td><Value value={c.from} /></td>
-              <td><strong><Value value={c.to} /></strong></td>
+              <td className="wrap"><Value value={c.from} /></td>
+              <td className="wrap"><strong><Value value={c.to} /></strong></td>
             </tr>
           ))}
         </tbody>

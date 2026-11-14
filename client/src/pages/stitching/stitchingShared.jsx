@@ -109,7 +109,7 @@ export function PositionBar({ issued, stitched }) {
       </div>
       <div className="stitch-position-text">
         <strong>{fmtNum(s, { decimals: 0 })}</strong> stitched of {fmtNum(i, { decimals: 0 })} cut pieces issued
-        <span className="faint"> · {fmtNum(i - s, { decimals: 0 })} left</span>
+        <span className="faint">, {fmtNum(i - s, { decimals: 0 })} left</span>
       </div>
     </div>
   );

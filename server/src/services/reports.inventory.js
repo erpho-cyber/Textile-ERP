@@ -1,7 +1,7 @@
 /**
  * Inventory analysis - the store looked at supplier by supplier.
  *
- * Three reports, registered into `REPORTS` beside the others so the catalogue,
+ * Two reports, registered into `REPORTS` beside the others so the catalogue,
  * the permission check, the paging and the CSV export treat them the same:
  *
  *   supplier-stock      what each supplier's fabric is doing NOW: how much is
@@ -12,9 +12,6 @@
  *                       and faults found at inward inspection, faults found at
  *                       scrutiny, shrinkage at the dyer, and how much of what
  *                       went to the cutting table became pieces.
- *
- *   inward-inspection   every roll a GRN has received, with what inspection
- *                       found - and the ones still waiting for it.
  *
  * ---------------------------------------------------------------------------
  *  WHOSE FABRIC A ROLL IS
@@ -639,107 +636,6 @@ async function supplierYieldReport(q) {
 }
 
 // ===========================================================================
-//  INWARD INSPECTION
-// ===========================================================================
-
-async function inwardInspectionReport(q) {
-  const rolls = await prisma.fabricRoll.findMany({
-    where: {
-      ...rollScope(q),
-      ...(q.inspectionStatus ? { inspectionStatus: q.inspectionStatus } : { inspectionStatus: { not: null } }),
-    },
-    take: q.limit,
-    orderBy: [{ createdAt: 'asc' }],
-    select: {
-      id: true,
-      rollNo: true,
-      fabricName: true,
-      colorCode: true,
-      uom: true,
-      width: true,
-      gsm: true,
-      receivedQty: true,
-      balanceQty: true,
-      stage: true,
-      inspectionStatus: true,
-      inspectedQty: true,
-      inspectedWidth: true,
-      inspectedGsm: true,
-      inspectionDefectQty: true,
-      inspectionRemarks: true,
-      inspectedAt: true,
-      inspectedByName: true,
-      createdAt: true,
-      inventoryItemId: true,
-      inventoryItem: { select: { itemCode: true, description: true, itemCategory: true, subCategory: true, accessoriesItem: true, accessoryType: true, colorCode: true } },
-      vendor: { select: { vendorName: true } },
-      grn: { select: { grnNo: true, grnDate: true } },
-    },
-  });
-
-  const rows = rolls.map((r) => {
-    const billed = D(r.receivedQty);
-    const short = r.inspectedQty != null ? billed.minus(D(r.inspectedQty)) : null;
-    const pending = r.inspectionStatus === 'PENDING';
-    return {
-      id: r.id,
-      route: `/inventory/rolls/${r.id}`,
-      grnNo: r.grn?.grnNo ?? null,
-      grnDate: r.grn?.grnDate ?? null,
-      vendorName: r.vendor?.vendorName ?? null,
-      itemName: itemOf(r).itemName,
-      itemCode: itemOf(r).itemCode,
-      rollNo: r.rollNo,
-      fabricName: r.fabricName,
-      colorCode: r.colorCode,
-      inspectionStatus: r.inspectionStatus,
-      daysWaiting: pending ? ageDays(receivedOn(r)) : null,
-      billedQty: q4(billed),
-      measuredQty: r.inspectedQty == null ? null : q4(r.inspectedQty),
-      shortQty: short == null ? null : q4(short),
-      orderedWidth: r.width == null ? null : D(r.width).toFixed(2),
-      measuredWidth: r.inspectedWidth == null ? null : D(r.inspectedWidth).toFixed(2),
-      orderedGsm: r.gsm,
-      measuredGsm: r.inspectedGsm == null ? null : D(r.inspectedGsm).toFixed(2),
-      defectQty: r.inspectionDefectQty == null ? null : q4(r.inspectionDefectQty),
-      defectPct: r.inspectionDefectQty == null ? null : pct(r.inspectionDefectQty, r.inspectedQty ?? billed),
-      inspectedByName: r.inspectedByName,
-      inspectedAt: r.inspectedAt,
-      remarks: r.inspectionRemarks,
-      stage: r.stage,
-      balanceQty: q4(r.balanceQty),
-      uom: r.uom,
-    };
-  });
-
-  // The queue first, longest-waiting at the top; then what has been done,
-  // most recent first.
-  rows.sort((a, b) => {
-    const ap = a.inspectionStatus === 'PENDING';
-    const bp = b.inspectionStatus === 'PENDING';
-    if (ap !== bp) return ap ? -1 : 1;
-    if (ap) return (b.daysWaiting ?? 0) - (a.daysWaiting ?? 0);
-    return new Date(b.inspectedAt ?? 0) - new Date(a.inspectedAt ?? 0);
-  });
-
-  const count = (status) => rows.filter((r) => r.inspectionStatus === status).length;
-  return {
-    rows,
-    totals: {
-      rolls: rows.length,
-      pending: count('PENDING'),
-      passed: count('PASSED'),
-      failed: count('FAILED'),
-      pendingQty: q4(
-        rows.filter((r) => r.inspectionStatus === 'PENDING').reduce((a, r) => a.plus(D(r.billedQty)), ZERO),
-      ),
-      defectQty: q4(rows.reduce((a, r) => a.plus(D(r.defectQty)), ZERO)),
-      shortQty: q4(rows.reduce((a, r) => a.plus(D(r.shortQty)), ZERO)),
-    },
-  };
-}
-
-// ===========================================================================
 //  THE REGISTRY ENTRIES
 // ===========================================================================
 
@@ -818,43 +714,5 @@ export const INVENTORY_ANALYSIS_REPORTS = {
       col('uom', 'UOM'),
     ],
     run: supplierYieldReport,
-  },
-
-  'inward-inspection': {
-    title: 'Inward inspection',
-    description:
-      'Every roll received on a GRN and what inspection found: measured length against the ' +
-      'bill, width and GSM against the order, and faulty length. Rolls still waiting are ' +
-      'listed first, longest-waiting at the top.',
-    permission: 'FABRIC_ROLL.VIEW',
-    excelRef: '— recorded on the roll after the GRN',
-    category: 'INVENTORY',
-    filters: ['vendorId', 'itemId', 'inspectionStatus', 'colorCode', 'dateFrom', 'dateTo'],
-    columns: [
-      col('grnNo', 'GRN'),
-      col('grnDate', 'GRN date', 'date'),
-      col('vendorName', 'Supplier'),
-      col('itemName', 'Item'),
-      col('rollNo', 'Roll'),
-      col('colorCode', 'Color'),
-      col('inspectionStatus', 'Inspection'),
-      col('daysWaiting', 'Waiting (days)', 'qty'),
-      col('billedQty', 'Billed', 'qty'),
-      col('measuredQty', 'Measured', 'qty'),
-      col('shortQty', 'Short', 'qty'),
-      col('orderedWidth', 'Width ordered', 'qty'),
-      col('measuredWidth', 'Width found', 'qty'),
-      col('orderedGsm', 'GSM ordered'),
-      col('measuredGsm', 'GSM found', 'qty'),
-      col('defectQty', 'Faulty', 'qty'),
-      col('defectPct', 'Faulty %'),
-      col('inspectedByName', 'Inspected by'),
-      col('inspectedAt', 'Inspected on', 'date'),
-      col('remarks', 'Remarks'),
-      col('stage', 'Stage'),
-      col('balanceQty', 'Balance', 'qty'),
-      col('uom', 'UOM'),
-    ],
-    run: inwardInspectionReport,
   },
 };

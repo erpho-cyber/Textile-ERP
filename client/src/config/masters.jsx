@@ -117,7 +117,7 @@ export const buyerMaster = {
   idField: 'id',
   titleField: 'buyerName',
   defaultSort: 'buyerName',
-  searchPlaceholder: 'Search code, name, contact, email, country...',
+  searchPlaceholder: 'Search code, name, contact, email, country…',
   filters: [{ name: 'country', label: 'Country', listCode: 'Country' }],
   columns: [
     { field: 'buyerCode', label: 'Buyer Code', sortable: true, className: 'code' },
@@ -220,7 +220,7 @@ export const vendorMaster = {
   idField: 'id',
   titleField: 'vendorName',
   defaultSort: 'vendorName',
-  searchPlaceholder: 'Search code, name, contact, GST, category, city, location...',
+  searchPlaceholder: 'Search code, name, contact, GST, category, city, location…',
   filters: [{ name: 'category', label: 'Category', listCode: 'VendorCategory' }],
   /*
    * The six columns the Vendor Master sheet names, and only those.
@@ -325,7 +325,7 @@ export const employeeMaster = {
   idField: 'id',
   titleField: 'empName',
   defaultSort: 'empId',
-  searchPlaceholder: 'Search ID, name, department, unit...',
+  searchPlaceholder: 'Search ID, name, department, unit…',
   filters: [
     { name: 'department', label: 'Department', listCode: 'Department' },
     { name: 'designation', label: 'Designation', listCode: 'Designation' },
@@ -380,7 +380,7 @@ export const styleMaster = {
   titleField: 'styleNo',
   defaultSort: 'styleNo',
   modalSize: 'wide',
-  searchPlaceholder: 'Search style no, description, category, color...',
+  searchPlaceholder: 'Search style no, description, category, color…',
   filters: [{ name: 'category', label: 'Category', listCode: 'StyleCategory' }],
   columns: [
     { field: 'styleNo', label: 'Style No', sortable: true, className: 'code' },

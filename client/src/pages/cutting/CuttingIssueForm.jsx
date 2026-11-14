@@ -82,6 +82,9 @@ export default function CuttingIssueForm() {
 
   const [orderId, setOrderId] = useState('');
   const [approvalId, setApprovalId] = useState('');
+  /** The plan is optional: cutting may go ahead with none chosen. */
+  const [noPlan, setNoPlan] = useState(false);
+  const planDone = Boolean(approvalId) || noPlan;
   const [planningId, setPlanningId] = useState('');
   /** Every fabric issue the pieces were cut from, in the order they were picked. */
   const [fabricIssueIds, setFabricIssueIds] = useState([]);
@@ -127,10 +130,24 @@ export default function CuttingIssueForm() {
     setFabricIssueIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   function chooseApproval(a) {
+    setNoPlan(false);
     setApprovalId(a.id);
-    setContainerNo(a.containerNo ?? '');
+    setContainerNo(a.containerNo ?? orderContainer());
     setPlanningId(a.planning?.id ?? '');
     setStep(3);
+  }
+
+  function skipPlan() {
+    setApprovalId('');
+    setPlanningId('');
+    setContainerNo(orderContainer());
+    setNoPlan(true);
+    setStep(3);
+  }
+
+  /** The chosen order's container - its own, else its plan's (server-side). */
+  function orderContainer(id = orderId) {
+    return orders.find((o) => o.id === id)?.containerNo ?? '';
   }
 
   // Everything that hangs off the order. Only APPROVED plan approvals: check 5
@@ -154,8 +171,10 @@ export default function CuttingIssueForm() {
       .then((rows) => {
         if (!live) return;
         setApprovals(rows);
-        // One approved plan is the usual case - take it and move on.
+        // One approved plan is the usual case - take it and move on. None at
+        // all: the plan is optional, so the step answers itself.
         if (rows.length === 1) chooseApproval(rows[0]);
+        else if (rows.length === 0) skipPlan();
       })
       .catch(loadFailed(setApprovals, 'approvals'));
     fiApi
@@ -181,8 +200,8 @@ export default function CuttingIssueForm() {
   // The fabric step answers itself when the approval step did and there was
   // only one issue to choose - move straight on to the pieces.
   useEffect(() => {
-    if (step === 3 && approvalId && fabricIssueIds.length && issues?.filter((i) => i.posted).length === 1) setStep(4);
-  }, [step, approvalId, fabricIssueIds, issues]);
+    if (step === 3 && planDone && fabricIssueIds.length && issues?.filter((i) => i.posted).length === 1) setStep(4);
+  }, [step, planDone, fabricIssueIds, issues]);
 
   /** The eleven checks, run by the server as the form is filled in. */
   const runPreview = useCallback(async () => {
@@ -275,7 +294,7 @@ export default function CuttingIssueForm() {
   const handlesOf = (u) => (perBag ? (Number(u.pcs) || 0) * perBag.handlesPerBag : Number(u.handles) || 0);
   const handles = perBag || units.some((u) => u.handles !== '')
     ? fmtNum(units.reduce((a, u) => a + handlesOf(u), 0))
-    : '—';
+    : '-';
   const unitNames = units.map((u) => u.firmName).filter(Boolean);
   const repeatedUnit = unitNames.find((n, i) => unitNames.indexOf(n) !== i);
   const unitsReady = units.every((u) => u.firmName && Number(u.pcs) > 0) && !repeatedUnit;
@@ -284,8 +303,8 @@ export default function CuttingIssueForm() {
   /** Why Post is still disabled, in one line under the button. */
   const blocker = !orderId
     ? 'Choose the order.'
-    : !approvalId
-      ? 'Choose the approved plan.'
+    : !planDone
+      ? 'Choose an approved plan, or continue without one.'
       : units.some((u) => !u.firmName)
         ? `Choose the stitching unit${units.length > 1 ? ' on every row' : ' the pieces go to'}.`
         : repeatedUnit
@@ -322,7 +341,7 @@ export default function CuttingIssueForm() {
             open={step === 1}
             done={Boolean(orderId)}
             onReopen={() => setStep(1)}
-            summary={order ? `${order.orderNo} · ${order.buyer?.buyerName ?? ''} · ${order.style?.styleNo ?? ''}` : ''}
+            summary={order ? `${order.orderNo}, ${order.buyer?.buyerName ?? ''}, ${order.style?.styleNo ?? ''}` : ''}
           >
             <PickerList
               items={orders}
@@ -330,13 +349,14 @@ export default function CuttingIssueForm() {
               onSelect={(id) => {
                 setOrderId(id);
                 setApprovalId('');
+                setNoPlan(false);
                 setPlanningId('');
                 setFabricIssueIds([]);
-                setContainerNo('');
+                setContainerNo(orderContainer(id));
                 setUnits([blankUnit()]);
                 setStep(2);
               }}
-              searchPlaceholder="Search or scan an order number..."
+              searchPlaceholder="Search or scan an order number…"
               searchKeys={['orderNo']}
               emptyMessage="No open orders."
               render={(o, { selected, select }) => (
@@ -344,7 +364,7 @@ export default function CuttingIssueForm() {
                   selected={selected}
                   onSelect={select}
                   title={o.orderNo}
-                  subtitle={`${o.buyer?.buyerName ?? ''} · ${o.style?.styleNo ?? ''}`}
+                  subtitle={`${o.buyer?.buyerName ?? ''}, ${o.style?.styleNo ?? ''}`}
                   meta={o.style?.styleDescription}
                   right={
                     <>
@@ -360,31 +380,30 @@ export default function CuttingIssueForm() {
           {/* --- 2. The approved plan ---------------------------------------- */}
           <FloorStep
             index={2}
-            title="Which approved plan"
+            title="Approved plan (optional)"
             open={step === 2 && Boolean(orderId)}
-            done={Boolean(approvalId)}
+            done={planDone}
             onReopen={() => setStep(2)}
             summary={
               approval
                 ? `${approval.approvalNo} v${approval.version}` +
-                  `${approval.containerNo ? ` · container ${approval.containerNo}` : ''}` +
-                  `${approval.plannedCuttingPcs ? ` · ${fmtNum(approval.plannedCuttingPcs)} pcs planned` : ''}`
-                : ''
+                  `${approval.containerNo ? `, container ${approval.containerNo}` : ''}` +
+                  `${approval.plannedCuttingPcs ? `, ${fmtNum(approval.plannedCuttingPcs)} pcs planned` : ''}`
+                : noPlan
+                  ? 'No plan'
+                  : ''
             }
           >
             {approvals === null ? (
               <p className="hint">Looking for approved plans…</p>
             ) : approvals.length === 0 ? (
-              <FloorAlert kind="error" title="No approved plan for this order">
-                Cutting cannot be issued until a plan approval for this order has been approved. See{' '}
-                <Link to="/plan-approvals">Plan Approval</Link>.
-              </FloorAlert>
+              <p className="hint">No approved plan for this order.</p>
             ) : (
               <PickerList
                 items={approvals}
                 selectedId={approvalId}
                 onSelect={(id, a) => chooseApproval(a)}
-                searchPlaceholder="Search an approval number..."
+                searchPlaceholder="Search an approval number…"
                 searchKeys={['approvalNo', 'containerNo']}
                 render={(a, { selected, select }) => (
                   <PickerCard
@@ -396,7 +415,7 @@ export default function CuttingIssueForm() {
                     meta={a.planning ? `plan ${a.planning.planNo}` : 'no plan linked'}
                     right={
                       <>
-                        {a.plannedCuttingPcs ? fmtNum(a.plannedCuttingPcs) : '—'}
+                        {a.plannedCuttingPcs ? fmtNum(a.plannedCuttingPcs) : '-'}
                         <div className="faint" style={{ fontSize: 11, fontWeight: 400 }}>planned</div>
                       </>
                     }
@@ -404,21 +423,28 @@ export default function CuttingIssueForm() {
                 )}
               />
             )}
+            {approvals !== null && (
+              <div className="floor-actions">
+                <BigButton kind="ghost" onClick={skipPlan}>
+                  Continue without a plan
+                </BigButton>
+              </div>
+            )}
           </FloorStep>
 
           {/* --- 3. The fabric issue ----------------------------------------- */}
           <FloorStep
             index={3}
             title="Which fabric it was cut from"
-            open={step === 3 && Boolean(approvalId)}
-            done={Boolean(approvalId && fabricIssueIds.length)}
+            open={step === 3 && planDone}
+            done={Boolean(planDone && fabricIssueIds.length)}
             onReopen={() => setStep(3)}
             summary={
               chosenIssues.length === 1
-                ? `${chosenIssues[0].issueNo} · roll ${chosenIssues[0].roll?.rollNo ?? '—'} · ` +
+                ? `${chosenIssues[0].issueNo}, roll ${chosenIssues[0].roll?.rollNo ?? '-'}, ` +
                   `${fmtNum(chosenIssues[0].fabricQtyIssued)} ${chosenIssues[0].uom}`
                 : chosenIssues.length > 1
-                  ? `${chosenIssues.length} issues · ${chosenIssues.map((i) => i.issueNo).join(', ')}`
+                  ? `${chosenIssues.length} issues, ${chosenIssues.map((i) => i.issueNo).join(', ')}`
                   : ''
             }
           >
@@ -436,7 +462,7 @@ export default function CuttingIssueForm() {
                   items={issues}
                   selectedIds={fabricIssueIds}
                   onSelect={toggleIssue}
-                  searchPlaceholder="Search an issue or roll number..."
+                  searchPlaceholder="Search an issue or roll number…"
                   searchKeys={['issueNo']}
                   render={(i, { selected, select }) => (
                     <PickerCard
@@ -444,7 +470,7 @@ export default function CuttingIssueForm() {
                       onSelect={select}
                       disabled={!i.posted}
                       title={i.issueNo}
-                      subtitle={`roll ${i.roll?.rollNo ?? '—'} · ${i.fabricName ?? ''}`}
+                      subtitle={`roll ${i.roll?.rollNo ?? '-'}, ${i.fabricName ?? ''}`}
                       meta={i.posted ? 'posted to the ledger' : 'not posted - cannot be cut from yet'}
                       right={
                         <>
@@ -470,15 +496,15 @@ export default function CuttingIssueForm() {
           <FloorStep
             index={4}
             title="How many pieces"
-            open={step === 4 && Boolean(approvalId)}
+            open={step === 4 && planDone}
             done={cuttingPcs > 0}
             onReopen={() => setStep(4)}
             summary={`${fmtNum(cuttingPcs)} pcs to ${unitNames.join(', ') || 'stitching'}`}
           >
             {/* Typed only when the approval does not carry one. Otherwise it is
                 the approval's and is shown, not edited. */}
-            {approval && !approval.containerNo && (
-              <Field label="Container No" hint="The plan approval carries none - type it if the lot has one.">
+            {!approval?.containerNo && (
+              <Field label="Container No">
                 <TextInput value={containerNo} onChange={(e) => setContainerNo(e.target.value)} />
               </Field>
             )}
@@ -516,7 +542,7 @@ export default function CuttingIssueForm() {
                         value={u.firmName}
                         currentValue={u.firmName}
                         onChange={(e) => setUnit(u.key, { firmName: e.target.value })}
-                        placeholder="Choose the receiving unit..."
+                        placeholder="Choose the receiving unit…"
                       />
                     </Field>
 
@@ -618,15 +644,15 @@ export default function CuttingIssueForm() {
                   <dt>Style</dt><dd>{ctx.styleNo}</dd>
                   <dt>Plan</dt>
                   <dd>
-                    {ctx.planNo ?? '—'}
-                    {ctx.plannedCuttingPcs ? ` · ${fmtNum(ctx.plannedCuttingPcs)} pcs` : ''}
+                    {ctx.planNo ?? '-'}
+                    {ctx.plannedCuttingPcs ? `, ${fmtNum(ctx.plannedCuttingPcs)} pcs` : ''}
                   </dd>
-                  <dt>Container</dt><dd>{containerNo || ctx.containerNo || '—'}</dd>
-                  <dt>Fabric</dt><dd>{ctx.fabricIssueNo ?? '—'}{ctx.rollNo ? ` · roll ${ctx.rollNo}` : ''}</dd>
-                  <dt>To stitching</dt><dd><strong>{cuttingPcs ? `${fmtNum(cuttingPcs)} pcs` : '—'}</strong></dd>
+                  <dt>Container</dt><dd>{containerNo || ctx.containerNo || '-'}</dd>
+                  <dt>Fabric</dt><dd>{ctx.fabricIssueNo ?? '-'}{ctx.rollNo ? `, roll ${ctx.rollNo}` : ''}</dd>
+                  <dt>To stitching</dt><dd><strong>{cuttingPcs ? `${fmtNum(cuttingPcs)} pcs` : '-'}</strong></dd>
                   {units.length > 1 && units.map((u, i) => (
                     <Fragment key={u.key}>
-                      <dt>{u.firmName || `Unit ${i + 1}`}</dt><dd>{u.pcs ? `${fmtNum(u.pcs)} pcs` : '—'}</dd>
+                      <dt>{u.firmName || `Unit ${i + 1}`}</dt><dd>{u.pcs ? `${fmtNum(u.pcs)} pcs` : '-'}</dd>
                     </Fragment>
                   ))}
                 </dl>
@@ -659,11 +685,11 @@ export default function CuttingIssueForm() {
             : units.map((u) => ({ label: u.firmName, value: `${fmtNum(u.pcs)} pcs` }))),
           { label: 'Pieces', value: fmtNum(cuttingPcs) },
           { label: 'Handles', value: handles },
-          { label: 'Plan approval', value: `${ctx?.approvalNo} (v${ctx?.approvalVersion})` },
-          { label: chosenIssues.length > 1 ? 'Fabric issues' : 'Fabric issue', value: ctx?.fabricIssueNo ?? '—' },
+          { label: 'Plan approval', value: ctx?.approvalNo ? `${ctx.approvalNo} (v${ctx.approvalVersion})` : 'None' },
+          { label: chosenIssues.length > 1 ? 'Fabric issues' : 'Fabric issue', value: ctx?.fabricIssueNo ?? '-' },
         ]}
         warning={
-          'This is the last document in the pipeline. Once posted it is permanent — there is nothing ' +
+          'This is the last document in the pipeline. Once posted it is permanent. There is nothing ' +
           'downstream of it that could correct it, and cloth that has been cut cannot be un-cut.'
         }
         confirmLabel={units.length > 1 ? `Post ${units.length} challans` : 'Post the challan'}

@@ -35,6 +35,7 @@ import {
 } from '../../components/ui.jsx';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
+import { inDepartment } from '../../utils/employees.js';
 import { loadFailed } from '../../services/loadFailures.js';
 import { fmtDate, fmtNum, fmtOrder, toDateInput, todayInput } from '../../utils/format.js';
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
@@ -186,7 +187,7 @@ export default function RegisterPage({ descriptor: d }) {
               <TextInput
                 id={`${d.key}-search`}
                 type="search"
-                placeholder="Order no, style no, name, remarks..."
+                placeholder="Order no, style no, name, remarks…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -247,7 +248,7 @@ export default function RegisterPage({ descriptor: d }) {
               {list.loading && (
                 <tr>
                   <td colSpan={span} className="loading-row">
-                    <Spinner label="Loading..." />
+                    <Spinner label="Loading…" />
                   </td>
                 </tr>
               )}
@@ -467,7 +468,7 @@ function RegisterForm({ d, api, orders, existing, readOnly, onClose, onSaved, on
             options={orderOptions}
             getValue={(o) => o.id}
             getLabel={fmtOrder}
-            placeholder={f.required ? 'Select order...' : 'No order'}
+            placeholder={f.required ? 'Select order…' : 'No order'}
             disabled={disabled || (existing && f.required)}
             error={err}
           />
@@ -482,7 +483,7 @@ function RegisterForm({ d, api, orders, existing, readOnly, onClose, onSaved, on
             options={opts}
             getValue={(s) => s.id}
             getLabel={(s) => `${s.styleNo}${s.styleDescription ? ` - ${s.styleDescription}` : ''}`}
-            placeholder={form.orderId || d.orderOptional ? 'Select style...' : 'Choose an order first'}
+            placeholder={form.orderId || d.orderOptional ? 'Select style…' : 'Choose an order first'}
             disabled={disabled || (!form.orderId && !d.orderOptional)}
             error={err}
           />
@@ -494,11 +495,11 @@ function RegisterForm({ d, api, orders, existing, readOnly, onClose, onSaved, on
           <RecordSelect
             value={value}
             onChange={onValue}
-            options={employees ?? []}
+            options={inDepartment(employees, f.department)}
             loading={!employees}
             getValue={(emp) => emp.id}
             getLabel={(emp) => `${emp.empId} - ${emp.empName}${emp.unitLine ? ` (${emp.unitLine})` : ''}`}
-            placeholder="Select employee..."
+            placeholder="Select employee…"
             disabled={disabled}
             error={err}
           />
@@ -556,7 +557,7 @@ function RegisterForm({ d, api, orders, existing, readOnly, onClose, onSaved, on
           </button>
           {!readOnly && (
             <button type="button" className="btn btn-primary" disabled={busy || missing} onClick={save}>
-              {busy ? 'Saving...' : existing ? 'Save changes' : 'Save'}
+              {busy ? 'Saving…' : existing ? 'Save changes' : 'Save'}
             </button>
           )}
         </>

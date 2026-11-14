@@ -16,7 +16,6 @@ import assert from 'node:assert/strict';
 
 import prisma from '../src/config/prisma.js';
 import * as inventory from '../src/services/inventory.service.js';
-import * as reports from '../src/services/report.service.js';
 
 let live = false;
 try {
@@ -102,15 +101,5 @@ describe('inward inspection', { skip }, () => {
     assert.deepEqual(res.inspected.map((r) => r.rollId).sort(), [rolls[0].id, rolls[1].id].sort());
     assert.equal(res.failed.length, 1);
     assert.equal(res.failed[0].rollId, missing);
-  });
-
-  test('the Inward inspection report shows the result', async () => {
-    const [roll] = rolls;
-    await inventory.inspectRoll(roll.id, { status: 'FAILED', inspectedQty: '90', defectQty: '4' }, actor);
-    const report = await reports.run('inward-inspection', { inspectionStatus: 'FAILED', pageSize: 500 });
-    const row = report.rows.find((r) => r.rollNo === roll.rollNo);
-    assert.ok(row, `roll ${roll.rollNo} is listed under FAILED`);
-    assert.equal(Number(row.measuredQty), 90);
-    assert.equal(Number(row.defectQty), 4);
   });
 });

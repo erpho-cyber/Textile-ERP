@@ -90,7 +90,7 @@ export default function ApprovalQueue() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Finding everything that is waiting..." />
+          <Spinner label="Finding everything that is waiting…" />
         </div>
       </div>
     );

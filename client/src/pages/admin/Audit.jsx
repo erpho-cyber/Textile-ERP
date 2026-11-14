@@ -228,7 +228,7 @@ export default function Audit() {
                     <td>{row.label}</td>
                     <td>
                       {row.changeCount === 0 ? (
-                        <span className="muted">—</span>
+                        <span className="muted">-</span>
                       ) : (
                         <span title={row.changedFields.map(humanField).join(', ')}>
                           {row.changedFields.slice(0, 3).map(humanField).join(', ')}

@@ -156,7 +156,7 @@ export default function PlanningList({ title = 'Planning' }) {
               <TextInput
                 id="p-search"
                 type="search"
-                placeholder="Search plan no, style, container, remarks..."
+                placeholder="Search plan no, style, container, remarks…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -222,7 +222,7 @@ export default function PlanningList({ title = 'Planning' }) {
               {list.loading && (
                 <tr>
                   <td colSpan={cols.colSpan} className="loading-row">
-                    <Spinner label="Loading plans..." />
+                    <Spinner label="Loading plans…" />
                   </td>
                 </tr>
               )}

@@ -119,7 +119,7 @@ export function FabricIssueList() {
               <TextInput
                 id="fi-search"
                 type="search"
-                placeholder="Search issue or batch no, fabric, color, issuer..."
+                placeholder="Search issue or batch no, fabric, color, issuer…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -185,7 +185,7 @@ export function FabricIssueList() {
               {list.loading && (
                 <tr>
                   <td colSpan={cols.colSpan} className="loading-row">
-                    <Spinner label="Loading issues..." />
+                    <Spinner label="Loading issues…" />
                   </td>
                 </tr>
               )}
@@ -286,7 +286,7 @@ export function FabricIssueDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading issue..." />
+          <Spinner label="Loading issue…" />
         </div>
       </div>
     );

@@ -83,7 +83,7 @@ export default function QuotationDetail() {
     return (
       <div className="card">
         <div className="loading-row">
-          <Spinner label="Loading quotation..." />
+          <Spinner label="Loading quotation…" />
         </div>
       </div>
     );
@@ -373,7 +373,7 @@ function DecisionDialog({ quotation, mode, onCancel, onDone }) {
             onClick={go}
             disabled={busy || (config.needsReason && text.trim().length < 3)}
           >
-            {busy ? 'Working...' : config.confirm}
+            {busy ? 'Working…' : config.confirm}
           </button>
         </>
       }
@@ -392,7 +392,7 @@ function DecisionDialog({ quotation, mode, onCancel, onDone }) {
           <p className="muted">
             {quotation.competing.isLowestRate
               ? `This is the lowest of ${quotation.competing.count + 1} quotes for this item.`
-              : `${quotation.competing.lowestRateVendor} quoted ${fmtNum(quotation.competing.lowestRate)} — ` +
+              : `${quotation.competing.lowestRateVendor} quoted ${fmtNum(quotation.competing.lowestRate)}, ` +
                 `${fmtNum(quotation.competing.premiumOverLowest)} less on this quantity.`}
           </p>
         )}

@@ -1,14 +1,13 @@
 /**
  * Inventory analysis - the store, supplier by supplier.
  *
- * Three views, each one a report from the server's registry
+ * Two views, each one a report from the server's registry
  * (reports.inventory.js), so the figures, the permission and the CSV are the
- * same ones the Reports screen gives. The three questions people ask of a
+ * same ones the Reports screen gives. The two questions people ask of a
  * supplier's fabric -
  *
  *     how much of theirs do we hold?          Stock by supplier
  *     how well does their cloth cut?          Supplier yield
- *     what did inspection find on arrival?    Inward inspection
  *
  * The screen itself - tabs, filters, tiles, charts, table - is AnalysisScreen,
  * shared with Vendor Performance. The active view lives in `?tab=`.
@@ -42,26 +41,10 @@ const VIEWS = [
       { label: 'Items', value: fmtNum(t.items) },
       { label: 'Received', value: fmtNum(t.receivedQty) },
       { label: 'Issued to cutting', value: fmtNum(t.cutIssuedQty) },
-      { label: 'Overall cutting yield', value: t.yieldPct ?? '—' },
-      { label: 'Best yield', value: t.bestSupplier ?? '—', small: true },
+      { label: 'Overall cutting yield', value: t.yieldPct ?? '-' },
+      { label: 'Best yield', value: t.bestSupplier ?? '-', small: true },
     ],
     chartEmpty: () => 'None of this fabric has been cut yet.',
-  },
-  {
-    key: 'inward-inspection',
-    label: 'Inward inspection',
-    tiles: (t) => [
-      {
-        label: 'Awaiting inspection',
-        value: fmtNum(t.pending),
-        sub: `${fmtNum(t.pendingQty)} on those rolls`,
-        bad: t.pending > 0,
-      },
-      { label: 'Passed', value: fmtNum(t.passed) },
-      { label: 'Failed', value: fmtNum(t.failed), bad: t.failed > 0 },
-      { label: 'Faulty length found', value: fmtNum(t.defectQty) },
-      { label: 'Short length found', value: fmtNum(t.shortQty) },
-    ],
   },
 ];
 

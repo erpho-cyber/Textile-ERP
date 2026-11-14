@@ -156,7 +156,7 @@ export default function OrderList() {
               <TextInput
                 id="o-search"
                 type="search"
-                placeholder="Search order no, description, color, container, remarks..."
+                placeholder="Search order no, description, color, container, remarks…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -217,7 +217,7 @@ export default function OrderList() {
               {list.loading && (
                 <tr>
                   <td colSpan={cols.colSpan} className="loading-row">
-                    <Spinner label="Loading orders..." />
+                    <Spinner label="Loading orders…" />
                   </td>
                 </tr>
               )}

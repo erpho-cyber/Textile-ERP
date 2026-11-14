@@ -51,7 +51,7 @@ import DateRangeFilter from '../../components/DateRangeFilter.jsx';
 
 const n0 = (v) => fmtNum(v, { decimals: 0 });
 const num = (v) => Number(v || 0);
-const optionLabel = (o) => `${fmtOrderStyle(o)} · ${n0(o.pcsPending)} pending`;
+const optionLabel = (o) => `${fmtOrderStyle(o)}, ${n0(o.pcsPending)} pending`;
 const reasonText = (b) => `${b.reason}${b.defectType ? ` - ${b.defectType}` : ''}`;
 
 function useAlterationContext() {
@@ -185,7 +185,7 @@ export function AlterationPending() {
                     {b.externalQcEntry ? <Link to={`/external-qc/${b.externalQcEntry.id}`}>{b.origin}</Link> : b.ironingEntry ? <Link to={`/ironing/${b.ironingEntry.id}`}>{b.origin}</Link> : b.origin}
                     {b.unit && <div className="faint">{b.unit}</div>}
                   </td>
-                  <td>{reasonText(b)}</td>
+                  <td className="wrap">{reasonText(b)}</td>
                   <td className="num">{n0(b.qty)}</td>
                   <td className="num">{n0(b.pcsAltered)}</td>
                   <td className="num">{n0(b.pcsNotRepairable)}</td>
@@ -294,7 +294,7 @@ export function AlterationEntries() {
                   <td className="nowrap">{fmtDate(r.entryDate)}</td>
                   <td>{r.order?.orderNo}</td>
                   <td className="code">{r.style?.styleNo}</td>
-                  <td>{r.receipt ? `${r.receipt.origin} · ${reasonText(r.receipt)}` : '-'}</td>
+                  <td className="wrap">{r.receipt ? `${r.receipt.origin}, ${reasonText(r.receipt)}` : '-'}</td>
                   <td>{r.staff?.empName}</td>
                   <td className="num"><strong>{n0(r.pcsAltered)}</strong></td>
                   <td className="num">{n0(r.pcsNotRepairable)}</td>
@@ -342,7 +342,7 @@ export function AlterationEntryDetail() {
     load();
   }, [load]);
 
-  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading..." />;
+  if (!row) return banner ? <Alert kind="error">{banner.text}</Alert> : <Spinner label="Loading…" />;
 
   async function remove() {
     setBusy(true);
@@ -515,7 +515,7 @@ function AlterationModal({ ctx, options, initialKey, onClose, onSaved }) {
         <Field label="Date" required>
           <TextInput type="date" value={form.entryDate} max={ctx.today} onChange={(e) => set({ entryDate: e.target.value })} />
         </Field>
-        <Field label="Order No · Style" required>
+        <Field label="Order No / Style" required>
           <RecordSelect value={form.key} onChange={(e) => set({ key: e.target.value })} options={options} getValue={(o) => o.key} getLabel={optionLabel} placeholder="Choose the order" />
         </Field>
         <Field label="Alteration staff" required>
@@ -548,7 +548,7 @@ function AlterationModal({ ctx, options, initialKey, onClose, onSaved }) {
                   <tr key={b.id}>
                     <td className="nowrap">{fmtDate(b.receivedDate)}</td>
                     <td>{b.origin}</td>
-                    <td>{reasonText(b)}</td>
+                    <td className="wrap">{reasonText(b)}</td>
                     <td className="num">{n0(b.balance)}</td>
                     <td className="num"><TextInput type="number" inputMode="numeric" min="0" aria-label="Altered" value={w.pcsAltered ?? ''} onChange={(e) => setLine(b.id, { pcsAltered: e.target.value })} /></td>
                     <td className="num"><TextInput type="number" inputMode="numeric" min="0" aria-label="Not repairable" value={w.pcsNotRepairable ?? ''} onChange={(e) => setLine(b.id, { pcsNotRepairable: e.target.value })} /></td>

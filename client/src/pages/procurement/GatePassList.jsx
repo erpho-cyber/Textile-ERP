@@ -143,7 +143,7 @@ export default function GatePassList() {
               <TextInput
                 id="gp-search"
                 type="search"
-                placeholder="Search gate pass no, reference, party, item..."
+                placeholder="Search gate pass no, reference, party, item…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -209,7 +209,7 @@ export default function GatePassList() {
               {list.loading && (
                 <tr>
                   <td colSpan={cols.colSpan} className="loading-row">
-                    <Spinner label="Loading gate passes..." />
+                    <Spinner label="Loading gate passes…" />
                   </td>
                 </tr>
               )}

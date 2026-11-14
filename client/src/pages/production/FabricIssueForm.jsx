@@ -53,6 +53,7 @@ import {
   orders as ordersApi,
   vendors as vendorsApi,
 } from '../../services/erp.js';
+import { inDepartment } from '../../utils/employees.js';
 import {
   BigButton,
   ConfirmSheet,
@@ -91,6 +92,13 @@ const PURPOSES = [
   { value: 'PRINTING', label: 'Printing', hint: 'out to a printing unit' },
   { value: 'RETURN', label: 'Return', hint: 'back to the store' },
 ];
+
+/**
+ * Whose staff receive the fabric, by purpose - the Employee master's
+ * Department. Dyeing goes out to a job worker and a return comes back to the
+ * store, so neither narrows the list.
+ */
+const PURPOSE_DEPARTMENT = { CUTTING: 'Cutting', STITCHING: 'Stitching', PRINTING: 'Printing' };
 
 /** The server's batch limit - see MAX_BATCH_ROLLS in fabricIssue.service.js. */
 const MAX_ROLLS = 30;
@@ -192,6 +200,13 @@ function FabricIssueFields({ onDiscardDraft }) {
       .catch(loadFailed(setVendors, 'vendors'));
   }, [purpose]);
 
+  // A new purpose can leave the chosen receiver outside its department.
+  useEffect(() => {
+    if (!issuedToId || !employees.length) return;
+    const allowed = inDepartment(employees, PURPOSE_DEPARTMENT[purpose]);
+    if (!allowed.some((e) => e.id === issuedToId)) setIssuedToId('');
+  }, [purpose, employees, issuedToId]);
+
   /** Tapping a roll adds it to the issue, or takes it back off. */
   function toggleRoll(id) {
     setRollIds((ids) => {
@@ -250,6 +265,7 @@ function FabricIssueFields({ onDiscardDraft }) {
   const uomLabel = uoms.length === 1 ? uoms[0] : '';
   const totalQty = rollIds.reduce((sum, id) => sum + Number(qtys[id] || 0), 0);
   const totalBalance = picked.reduce((sum, r) => sum + Number(r.balanceQty || 0), 0);
+  const issuedToOptions = inDepartment(employees, PURPOSE_DEPARTMENT[purpose]);
   const issuedTo = issuedToId
     ? employees.find((e) => e.id === issuedToId)?.empName ?? ''
     : issuedToName.trim();
@@ -322,14 +338,14 @@ function FabricIssueFields({ onDiscardDraft }) {
   /** Why a roll's quantity cannot be issued, in the storeman's terms. */
   const shortMessage = (availability) =>
     !availability.withinRoll
-      ? `Roll ${availability.rollNo} only has ${availability.rollBalance} ${availability.uom} left.`
-      : `Only ${availability.ledgerAvailable} ${availability.uom} of this fabric is in stock at ${availability.location}.`;
+      ? `Roll ${availability.rollNo} only has ${fmtNum(availability.rollBalance)} ${availability.uom} left.`
+      : `Only ${fmtNum(availability.ledgerAvailable)} ${availability.uom} of this fabric is in stock at ${availability.location}.`;
 
   const rollSummary = !picked.length
     ? ''
     : many
-      ? `${picked.length} rolls · ${picked.map((r) => r.rollNo).join(', ')} · ${fmtNum(totalBalance)} ${uomLabel} on them`
-      : `${picked[0].rollNo} · ${[picked[0].fabricName, picked[0].colorCode].filter(Boolean).join(' · ')} · ${fmtNum(picked[0].balanceQty)} ${picked[0].uom} left`;
+      ? `${picked.length} rolls, ${picked.map((r) => r.rollNo).join(', ')}, ${fmtNum(totalBalance)} ${uomLabel} on them`
+      : `${picked[0].rollNo}, ${[picked[0].fabricName, picked[0].colorCode].filter(Boolean).join(', ')}, ${fmtNum(picked[0].balanceQty)} ${picked[0].uom} left`;
 
   const purposeLabel = PURPOSES.find((p) => p.value === purpose)?.label;
   const vendorName = vendors.find((v) => v.id === vendorId)?.vendorName;
@@ -371,7 +387,7 @@ function FabricIssueFields({ onDiscardDraft }) {
         items={rolls}
         loading={rollsLoading}
         onSelect={addRoll}
-        searchPlaceholder="Scan or search a roll number, color or fabric..."
+        searchPlaceholder="Scan or search a roll number, color or fabric…"
         searchKeys={['rollNo', 'fabricName', 'colorCode', 'gsm', 'orderNo', 'poId']}
         emptyMessage="No rolls with any balance left."
         render={(r) => (
@@ -380,7 +396,7 @@ function FabricIssueFields({ onDiscardDraft }) {
             onSelect={() => toggleRoll(r.id)}
             title={r.rollNo}
             badge={r.forThisOrder === false && orderId ? 'other order' : undefined}
-            subtitle={[r.fabricName, r.colorCode, r.gsm].filter(Boolean).join(' · ')}
+            subtitle={[r.fabricName, r.colorCode, r.gsm].filter(Boolean).join(', ')}
             meta={[
               fmtEnum(r.stage),
               r.location,
@@ -390,7 +406,7 @@ function FabricIssueFields({ onDiscardDraft }) {
                 : null,
             ]
               .filter(Boolean)
-              .join(' · ')}
+              .join(', ')}
             right={
               <>
                 {fmtNum(r.balanceQty)}
@@ -423,7 +439,7 @@ function FabricIssueFields({ onDiscardDraft }) {
         open={step === 2}
         done={Boolean(orderId)}
         onReopen={() => setStep(2)}
-        summary={order ? `${order.orderNo} · ${order.buyer?.buyerName ?? ''}` : ''}
+        summary={order ? `${order.orderNo}, ${order.buyer?.buyerName ?? ''}` : ''}
       >
           <PickerList
             items={orders}
@@ -432,7 +448,7 @@ function FabricIssueFields({ onDiscardDraft }) {
               setOrderId(id);
               setStep(3);
             }}
-            searchPlaceholder="Search an order number or style..."
+            searchPlaceholder="Search an order number or style…"
             searchKeys={['orderNo']}
             emptyMessage="No open orders."
             render={(o, { selected, select }) => (
@@ -440,7 +456,7 @@ function FabricIssueFields({ onDiscardDraft }) {
                 selected={selected}
                 onSelect={select}
                 title={o.orderNo}
-                subtitle={`${o.buyer?.buyerName ?? ''} · ${o.style?.styleNo ?? ''}`}
+                subtitle={`${o.buyer?.buyerName ?? ''}, ${o.style?.styleNo ?? ''}`}
                 meta={o.style?.styleDescription}
                 right={
                   <>
@@ -487,7 +503,7 @@ function FabricIssueFields({ onDiscardDraft }) {
           {needsVendor && (
             <Field label="Job worker" required hint="The fabric is leaving the factory.">
               <select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-                <option value="">Choose the {purpose.toLowerCase()} unit...</option>
+                <option value="">Choose the {purpose.toLowerCase()} unit…</option>
                 {vendors.map((v) => (
                   <option key={v.id} value={v.id}>
                     {fmtVendor(v)}
@@ -560,12 +576,11 @@ function FabricIssueFields({ onDiscardDraft }) {
                 const a = previews[id].availability;
                 return (
                   <div key={id}>
-                    Roll {a.rollNo}: short by {!a.withinRoll ? a.rollShort : a.ledgerShort} {a.uom}, on{' '}
+                    Roll {a.rollNo}: short by {fmtNum(!a.withinRoll ? a.rollShort : a.ledgerShort)} {a.uom}, on{' '}
                     {!a.withinRoll ? 'the roll' : 'the ledger'}.
                   </div>
                 );
               })}
-              The server checks each roll&apos;s own balance and the stock ledger.
             </FloorAlert>
           )}
 
@@ -583,7 +598,7 @@ function FabricIssueFields({ onDiscardDraft }) {
                 setIssuedByName('');
               }}
             >
-              <option value="">Choose the person issuing...</option>
+              <option value="">Choose the person issuing…</option>
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.empName} ({e.empId})
@@ -600,8 +615,8 @@ function FabricIssueFields({ onDiscardDraft }) {
                 setIssuedToName('');
               }}
             >
-              <option value="">Choose who receives it...</option>
-              {employees.map((e) => (
+              <option value="">Choose who receives it…</option>
+              {issuedToOptions.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.empName} ({e.empId})
                 </option>
@@ -658,7 +673,7 @@ function FabricIssueFields({ onDiscardDraft }) {
                 ...picked.map((r) => ({
                   label: r.rollNo,
                   value:
-                    `${fmtNum(qtys[r.id])} ${r.uom} · ` +
+                    `${fmtNum(qtys[r.id])} ${r.uom}, ` +
                     `${fmtNum(Number(r.balanceQty ?? 0) - Number(qtys[r.id] || 0))} left`,
                 })),
                 { label: 'Purpose', value: purposeLabel },
@@ -668,7 +683,7 @@ function FabricIssueFields({ onDiscardDraft }) {
                 { label: 'Roll', value: picked[0]?.rollNo },
                 {
                   label: 'Fabric',
-                  value: [picked[0]?.fabricName, picked[0]?.colorCode].filter(Boolean).join(' · '),
+                  value: [picked[0]?.fabricName, picked[0]?.colorCode].filter(Boolean).join(', '),
                 },
                 { label: 'Quantity', value: `${fmtNum(totalQty)} ${picked[0]?.uom ?? ''}` },
                 {

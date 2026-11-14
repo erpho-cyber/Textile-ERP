@@ -132,7 +132,7 @@ describe('screens by role - the sidebar and the page guards agree', () => {
  */
 const EXPECTED = {
   DIRECTOR: [
-    '/', '/reports', '/approvals',
+    '/', '/reports', '/summary', '/approvals',
     '/masters/list-master', '/masters/buyers', '/masters/vendors', '/masters/employees', '/masters/styles', '/masters/excess-rules',
     '/orders', '/cost-sheets', '/planning',
     '/quotations', '/purchase-orders',
@@ -147,14 +147,14 @@ const EXPECTED = {
     '/admin/roles', '/admin/users', '/admin/audit',
   ],
   HEAD_OFFICE: [
-    '/', '/reports', '/approvals',
+    '/', '/reports', '/summary', '/approvals',
     '/masters/list-master', '/masters/buyers', '/masters/vendors', '/masters/employees', '/masters/styles',
     '/orders', '/cost-sheets',
     '/purchase-orders',
     '/inventory',
   ],
   MERCHANDISING: [
-    '/', '/reports', '/approvals',
+    '/', '/reports', '/summary', '/approvals',
     '/masters/list-master', '/masters/buyers', '/masters/vendors', '/masters/styles',
     '/orders', '/cost-sheets', '/planning',
     '/inventory', '/fabric-issues',
@@ -166,7 +166,7 @@ const EXPECTED = {
     '/reconciliation-reports',
   ],
   STORE_MANAGER: [
-    '/', '/reports', '/approvals',
+    '/', '/reports', '/summary', '/approvals',
     '/masters/list-master', '/masters/buyers', '/masters/vendors', '/masters/employees', '/masters/styles', '/masters/excess-rules', '/masters/opening-stock',
     '/orders', '/planning',
     '/quotations', '/purchase-orders',
@@ -177,7 +177,7 @@ const EXPECTED = {
     '/ironing', '/external-qc', '/alteration',
   ],
   QC: [
-    '/', '/reports',
+    '/', '/reports', '/summary',
     '/masters/list-master', '/masters/buyers', '/masters/employees', '/masters/styles',
     '/orders',
     '/grns', '/inventory',
@@ -192,17 +192,17 @@ const EXPECTED = {
     '/stitching', '/stitching/hourly', '/inline-qc',
   ],
   FINISHING_SUPERVISOR: [
-    '/', '/reports',
+    '/', '/reports', '/summary',
     '/masters/list-master',
     '/ironing', '/external-qc', '/alteration',
   ],
   EXTERNAL_QC_COORDINATOR: [
-    '/', '/reports',
+    '/', '/reports', '/summary',
     '/masters/list-master',
     '/ironing', '/external-qc', '/alteration',
   ],
   ALTERATION_SUPERVISOR: [
-    '/', '/reports',
+    '/', '/reports', '/summary',
     '/masters/list-master',
     '/ironing', '/external-qc', '/alteration',
   ],

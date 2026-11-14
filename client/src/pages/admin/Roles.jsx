@@ -205,7 +205,7 @@ export default function Roles() {
 
   function PermissionGrid() {
     if (catalogueError) return <Alert kind="error">{catalogueError}</Alert>;
-    if (catalogue.length === 0) return <Spinner label="Loading permissions..." />;
+    if (catalogue.length === 0) return <Spinner label="Loading permissions…" />;
 
     return (
       <div className="perm-grid">
@@ -281,7 +281,7 @@ export default function Roles() {
               <TextInput
                 id="r-search"
                 type="search"
-                placeholder="Search code, name or description..."
+                placeholder="Search code, name or description…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -306,7 +306,7 @@ export default function Roles() {
               {list.loading && (
                 <tr>
                   <td colSpan={6} className="loading-row">
-                    <Spinner label="Loading roles..." />
+                    <Spinner label="Loading roles…" />
                   </td>
                 </tr>
               )}
@@ -390,7 +390,7 @@ export default function Roles() {
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
               <button type="submit" className="btn btn-primary" disabled={formState.isSubmitting}>
-                {formState.isSubmitting ? 'Saving...' : 'Save'}
+                {formState.isSubmitting ? 'Saving…' : 'Save'}
               </button>
             </div>
           </form>
@@ -412,7 +412,7 @@ export default function Roles() {
             <span className="faint grow">{selected.length} of {totalPermissions} selected</span>
             <button type="button" className="btn" onClick={() => setManaging(null)}>Cancel</button>
             <button type="button" className="btn btn-primary" onClick={savePermissions} disabled={busy}>
-              {busy ? 'Saving...' : 'Save permissions'}
+              {busy ? 'Saving…' : 'Save permissions'}
             </button>
           </div>
         </Modal>

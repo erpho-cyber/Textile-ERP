@@ -958,6 +958,15 @@ export const workflow = {
 
 // --- Operational reports ----------------------------------------------------
 
+// --- Style & Container Summary ---------------------------------------------
+
+export const styleContainerSummary = {
+  /** `{ by: 'style' | 'container' }` - one row per style or per container. */
+  summary: (params) => request({ method: 'GET', url: '/style-container-summary', params }),
+  /** The documents behind one figure: `{ by, key, stage }`. */
+  detail: (params) => request({ method: 'GET', url: '/style-container-summary/detail', params }),
+};
+
 export const reports = {
   /**
    * The reports this user may run — the server has already filtered the

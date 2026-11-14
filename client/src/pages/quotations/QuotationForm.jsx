@@ -261,7 +261,7 @@ export default function QuotationForm({ quotation, onSaved, onCancel }) {
               loading={vendorOptions === null}
               getValue={(v) => v.id}
               getLabel={fmtVendor}
-              placeholder="Select vendor..."
+              placeholder="Select vendor…"
               value={form.vendorId}
               onChange={set('vendorId')}
             />
@@ -420,7 +420,7 @@ export default function QuotationForm({ quotation, onSaved, onCancel }) {
           Cancel
         </button>
         <button type="submit" className="btn btn-primary" disabled={saving}>
-          {saving ? 'Saving...' : isNew ? 'Raise quotation' : 'Save changes'}
+          {saving ? 'Saving…' : isNew ? 'Raise quotation' : 'Save changes'}
         </button>
       </div>
     </form>
@@ -436,7 +436,7 @@ function AmountPanel({ preview, loading }) {
   if (loading && !preview) {
     return (
       <div style={{ marginTop: 16 }}>
-        <Spinner label="Calculating amount..." />
+        <Spinner label="Calculating amount…" />
       </div>
     );
   }

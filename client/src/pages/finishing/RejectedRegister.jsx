@@ -90,7 +90,7 @@ export default function RejectedRegister() {
                   <td>{r.order?.orderNo}</td>
                   <td className="code">{r.style?.styleNo}</td>
                   <td className="num"><strong>{n0(r.qty)}</strong></td>
-                  <td>{r.reason}{r.defectType ? <span className="faint"> - {r.defectType}</span> : null}</td>
+                  <td className="wrap">{r.reason}{r.defectType ? <span className="faint"> - {r.defectType}</span> : null}</td>
                   <td>
                     {ORIGIN[r.origin] ?? r.origin}
                     {r.alterationReceipt?.externalQcEntry?.agency && <div className="faint">{r.alterationReceipt.externalQcEntry.agency.vendorName}</div>}

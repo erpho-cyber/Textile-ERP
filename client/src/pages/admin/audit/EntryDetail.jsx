@@ -78,7 +78,7 @@ export default function EntryDetail({ id, onClose, onShowTrail }) {
           ) : entry.action === 'DELETE' ? (
             <p className="muted" style={{ marginBottom: 0 }}>
               The record was removed by this entry. Business documents are never physically
-              deleted — a deletion here is a soft delete, and the row is still in the database.
+              deleted. A deletion here is a soft delete, and the row is still in the database.
             </p>
           ) : (
             <ChangeTable
