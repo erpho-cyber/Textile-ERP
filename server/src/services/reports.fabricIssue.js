@@ -1,8 +1,9 @@
 /**
  * Fabric Issue Register - the store's issue book, one line per challan.
  *
- *   Date | Challan No | Qty | Issue To | Remark (style) | Con# |
- *   Received / Balance (dyeing, printing) |
+ *   Date | Challan No | Qty issued | Issue To | Remark (style) | Con# |
+ *   Dyer received / Balance at dyer (dyeing, printing) |
+ *   Cutting received / Returned to store (cutting) |
  *   Cutting actual | Avg actual | Avg as per master (cutting)
  *
  * THE CHALLAN, NOT THE JOB WORK. Rolls posted together share a batch number
@@ -182,6 +183,50 @@ async function piecesByIssue(issues) {
   return allocatePieces(receipts, issuesOfChallan, qtyOf, issuesOfStyle);
 }
 
+/**
+ * The fabric of each roll issued to cutting, as the cutting floor accounted
+ * for it: what it received off the roll, and what went back to the store -
+ * returned to the rack plus end-bits kept as remnants.
+ *
+ *   Cut Pieces Receipts, roll 1 and the further rolls, and the older Cutting
+ *   Issues that carried fabric figures and moved them in the ledger.
+ *
+ * @returns Map fabricIssueId -> { received, returned } (Decimals)
+ */
+export async function fabricBackByIssue(ids) {
+  if (!ids.length) return new Map();
+  const FIGS = { fabricIssueId: true, issuedQty: true, remainderQty: true, remnantQty: true };
+  const [heads, rolls, challans] = await Promise.all([
+    prisma.cutPiecesReceipt.findMany({
+      where: { ...notDeleted, fabricIssueId: { in: ids }, issuedQty: { gt: 0 } },
+      select: FIGS,
+    }),
+    prisma.cutPiecesReceiptRoll.findMany({
+      where: { fabricIssueId: { in: ids }, issuedQty: { gt: 0 }, receipt: notDeleted },
+      select: FIGS,
+    }),
+    prisma.cuttingIssue.findMany({
+      where: {
+        ...notDeleted,
+        fabricIssueId: { in: ids },
+        status: { not: 'CANCELLED' },
+        stockPostedAt: { not: null },
+        issuedQty: { gt: 0 },
+      },
+      select: FIGS,
+    }),
+  ]);
+  const out = new Map();
+  for (const r of [...heads, ...rolls, ...challans]) {
+    const o = out.get(r.fabricIssueId) ?? { received: ZERO, returned: ZERO };
+    out.set(r.fabricIssueId, {
+      received: o.received.plus(D(r.issuedQty)),
+      returned: o.returned.plus(D(r.remainderQty)).plus(D(r.remnantQty)),
+    });
+  }
+  return out;
+}
+
 async function fabricIssueRegister(q) {
   const from = day(q.dateFrom);
   const to = day(q.dateTo);
@@ -219,7 +264,7 @@ async function fabricIssueRegister(q) {
 
   // What came back from the dyer / printer, by job work order and roll.
   const jobIds = uniq(issues.filter((i) => SENT_OUT.has(i.purpose)).map((i) => i.jobWorkId));
-  const [dyeReceipts, pieces, containerOf] = await Promise.all([
+  const [dyeReceipts, pieces, containerOf, fabricBack] = await Promise.all([
     jobIds.length
       ? prisma.dyeingReceipt.findMany({
           where: { ...notDeleted, dyeIssueId: { in: jobIds } },
@@ -228,6 +273,7 @@ async function fabricIssueRegister(q) {
       : [],
     piecesByIssue(issues),
     loadContainerOf(),
+    fabricBackByIssue(issues.filter((i) => CUT.has(i.purpose)).map((i) => i.id)),
   ]);
   const returned = new Map();
   for (const r of dyeReceipts) {
@@ -261,12 +307,16 @@ async function fabricIssueRegister(q) {
     let cutPcs = null;
     let avgActual = null;
     let avgMaster = null;
+    let cutReceived = null;
+    let returnedToStore = null;
     if (SENT_OUT.has(first.purpose) && first.jobWorkId) {
       // A roll is counted once, however many receipts brought it back.
       const rolls = uniq(members.map((i) => `${i.jobWorkId}|${i.rollId}`));
       received = rolls.reduce((a, k) => a.plus(returned.get(k) ?? ZERO), ZERO);
     }
     if (CUT.has(first.purpose)) {
+      cutReceived = members.reduce((a, i) => a.plus(fabricBack.get(i.id)?.received ?? ZERO), ZERO);
+      returnedToStore = members.reduce((a, i) => a.plus(fabricBack.get(i.id)?.returned ?? ZERO), ZERO);
       let cutQty = ZERO;
       for (const i of members) {
         const pcs = pieces.get(i.id);
@@ -295,6 +345,8 @@ async function fabricIssueRegister(q) {
       containerNo: container || null,
       receivedQty: received == null ? null : q2(received),
       balanceQty: received == null ? null : q2(qty.minus(received)),
+      cutReceivedQty: cutReceived == null ? null : q2(cutReceived),
+      returnedQty: returnedToStore == null ? null : q2(returnedToStore),
       cuttingActual: cutPcs == null ? null : q0(cutPcs),
       avgActual: avgActual == null ? null : avg(avgActual),
       avgMaster: avgMaster == null ? null : avg(avgMaster),
@@ -312,6 +364,8 @@ async function fabricIssueRegister(q) {
       toDyeing: sum((r) => r.qty, (r) => SENT_OUT.has(r.purpose)),
       received: sum((r) => r.receivedQty, (r) => SENT_OUT.has(r.purpose)),
       balance: sum((r) => r.balanceQty, (r) => SENT_OUT.has(r.purpose)),
+      cutReceived: sum((r) => r.cutReceivedQty, (r) => CUT.has(r.purpose)),
+      returned: sum((r) => r.returnedQty, (r) => CUT.has(r.purpose)),
       cutPcs: q0(rows.reduce((a, r) => a.plus(D(r.cuttingActual ?? 0)), ZERO)),
     },
   };
@@ -334,19 +388,23 @@ export const FABRIC_ISSUE_REPORTS = {
       { key: 'toDyeing', label: 'Issued to dyeing / printing', format: 'qty' },
       { key: 'received', label: 'Received back', format: 'qty' },
       { key: 'balance', label: 'Balance at dyer', format: 'qty', alert: 'warn' },
+      { key: 'cutReceived', label: 'Received by cutting', format: 'qty' },
+      { key: 'returned', label: 'Returned to store', format: 'qty' },
       { key: 'cutPcs', label: 'Pieces cut', format: 'qty' },
     ],
     columns: [
       col('issueDate', 'Date', 'date'),
       col('challanNo', 'Challan No'),
-      col('qty', 'Qty', 'qty'),
+      col('qty', 'Qty Issued', 'qty'),
       col('uom', 'UOM'),
       col('issueTo', 'Issue To'),
       col('party', 'Party'),
       col('remark', 'Remark'),
       col('containerNo', 'Con#'),
-      col('receivedQty', 'Received', 'qty'),
-      col('balanceQty', 'Balance', 'qty'),
+      col('receivedQty', 'Dyer Received', 'qty'),
+      col('balanceQty', 'Balance at Dyer', 'qty'),
+      col('cutReceivedQty', 'Cutting Received', 'qty'),
+      col('returnedQty', 'Returned to Store', 'qty'),
       col('cuttingActual', 'Cutting Actual', 'qty'),
       col('avgActual', 'Avg. Actual'),
       col('avgMaster', 'Avg. as per Master'),
