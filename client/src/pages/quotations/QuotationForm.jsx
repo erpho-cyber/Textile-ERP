@@ -24,7 +24,6 @@ import {
   TextArea,
   TextInput,
   StationerySelect,
-  VarietySelect,
 } from '../../components/ui.jsx';
 import { loadFailed } from '../../services/loadFailures.js';
 import { focusFirstError } from '../../components/form.jsx';
@@ -45,7 +44,6 @@ export default function QuotationForm({ quotation, onSaved, onCancel }) {
           item: '',
           subCategory: '',
           accessoriesItem: '',
-          accessoryType: '',
           vendorId: '',
           qty: '',
           uom: '',
@@ -59,7 +57,6 @@ export default function QuotationForm({ quotation, onSaved, onCancel }) {
           item: quotation.item ?? '',
           subCategory: quotation.subCategory ?? '',
           accessoriesItem: quotation.accessoriesItem ?? '',
-          accessoryType: quotation.accessoryType ?? '',
           vendorId: quotation.vendor?.id ?? quotation.vendorId,
           qty: String(quotation.qty ?? ''),
           uom: quotation.uom ?? '',
@@ -134,7 +131,7 @@ export default function QuotationForm({ quotation, onSaved, onCancel }) {
     if (!orderChanged.current || !bomLines?.length) return;
     orderChanged.current = false;
     if (form.item && !bomLines.some((l) => l.itemCategory === form.item)) {
-      setForm((f) => ({ ...f, item: '', subCategory: '', accessoriesItem: '', accessoryType: '' }));
+      setForm((f) => ({ ...f, item: '', subCategory: '', accessoriesItem: '' }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bomLines]);
@@ -185,7 +182,6 @@ export default function QuotationForm({ quotation, onSaved, onCancel }) {
       item: form.item,
       subCategory: form.subCategory || null,
       accessoriesItem: form.accessoriesItem || null,
-      accessoryType: form.accessoryType || null,
       vendorId: form.vendorId,
       qty: String(form.qty),
       uom: form.uom,
@@ -236,8 +232,7 @@ export default function QuotationForm({ quotation, onSaved, onCancel }) {
 
         {!isNew && quotation.decided && (
           <Alert kind="warning">
-            This quotation was already {quotation.authorisationStatus.toLowerCase()} and cannot be
-            edited. Raise a fresh quotation instead.
+            Already {quotation.authorisationStatus.toLowerCase()}; it cannot be edited.
           </Alert>
         )}
 
@@ -360,23 +355,7 @@ export default function QuotationForm({ quotation, onSaved, onCancel }) {
               filter={accessoriesFilter}
               currentValue={form.accessoriesItem}
               value={form.accessoriesItem}
-              // A button variety means nothing on a zipper.
-              onChange={(e) => setForm((f) => ({ ...f, accessoriesItem: e.target.value, accessoryType: '' }))}
-            />
-          </Field>
-
-          <Field
-            label="Variety"
-            error={fieldErrors.accessoryType}
-            hint="Which one - e.g. for a Button: 4-hole horn 18L. Add new ones in Dropdown Lists."
-            htmlFor="q-acc-type"
-          >
-            <VarietySelect
-              id="q-acc-type"
-              accessoriesItem={form.accessoriesItem}
-              currentValue={form.accessoryType}
-              value={form.accessoryType}
-              onChange={set('accessoryType')}
+              onChange={set('accessoriesItem')}
             />
           </Field>
 

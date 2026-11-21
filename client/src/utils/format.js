@@ -118,6 +118,11 @@ export function todayInput() {
   return toDateInput(new Date());
 }
 
+/** The last `days` days up to today, as report date filters. */
+export function lastDaysRange(days) {
+  return { dateFrom: toDateInput(new Date(Date.now() - days * 86_400_000)), dateTo: todayInput() };
+}
+
 // ---------------------------------------------------------------------------
 //  Numbers. Rendered, never computed.
 // ---------------------------------------------------------------------------
@@ -204,7 +209,7 @@ export function fmtOrderStyle(o) {
 
 /** A BOM material an order needs - "Accessories / Button · Navy · 510 Pcs". */
 export function fmtBomMaterial(m) {
-  const what = m.subCategory || [m.accessoriesItem, m.accessoryType].filter(Boolean).join(' ');
+  const what = m.subCategory || m.accessoriesItem;
   return [
     [m.itemCategory, what].filter(Boolean).join(' / '),
     m.colorCode,

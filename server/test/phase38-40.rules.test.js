@@ -361,15 +361,18 @@ describe('§39 - the navigation shows the current scope and nothing else', () =>
    * nothing is. A route, by contrast, is the screen's identity: delete the
    * audit screen and this still fails, which is the failure worth having.
    */
-  test('Administration carries Users, Roles and Audit', () => {
+  // The Audit Trail screen was removed on request (2026-11-16); the audit log
+  // itself is still written and still read - Shipment Details takes its
+  // delivered dates from it.
+  test('Administration carries Users and Roles', () => {
     const admin = nav.slice(nav.indexOf("label: 'Administration'"));
     for (const [screen, route] of [
       ['Users', '/admin/users'],
       ['Roles', '/admin/roles'],
-      ['Audit', '/admin/audit'],
     ]) {
       assert.ok(admin.includes(`to: '${route}'`), `Administration is missing ${screen}`);
     }
+    assert.ok(!admin.includes("to: '/admin/audit'"), 'the Audit Trail screen was removed');
   });
 
   test('every navigation destination has a route', () => {

@@ -23,17 +23,20 @@
  * runs the whole set again inside the transaction regardless.
  *
  * ===========================================================================
- *  FOUR STEPS, EACH FOLDING AWAY WHEN IT IS ANSWERED
+ *  THREE STEPS, EACH FOLDING AWAY WHEN IT IS ANSWERED
  * ===========================================================================
  *
- *  Order -> plan approval -> fabric issue -> pieces. A finished step folds to
- *  one line carrying its answer (tap it to change), so the page does not grow
- *  into three long lists above the one number that matters.
+ *  Order -> plan approval -> pieces. A finished step folds to one line
+ *  carrying its answer (tap it to change), so the page does not grow into
+ *  long lists above the one number that matters.
  *
- *  Where there is only one possible answer - one approved plan for the order,
- *  one cutting issue of fabric - it is picked and the step moves on by itself.
- *  The container comes from the plan approval; it is typed only when the
- *  approval carries none.
+ *  Cutting goes to stitching in PIECES. The cloth they were cut from was
+ *  accounted for on the Cut Pieces Receipt, so no fabric issue is picked here.
+ *
+ *  Where there is only one possible answer - one approved plan for the order -
+ *  it is picked and the step moves on by itself. The container comes from the
+ *  plan approval, else the order (its own, its plan's or its purchase
+ *  order's); it is typed only when none of them carries one.
  *
  *  The pieces stepper is measured against the received pieces ready for
  *  stitching (Cut Pieces Receipt), which is the quantity check 11 holds it to,
@@ -48,7 +51,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   cutPiecesReceipts as cprApi,
   cuttingIssues as ciApi,
-  fabricIssues as fiApi,
   orders as ordersApi,
   planApprovals as paApi,
   styles as stylesApi,
@@ -76,7 +78,6 @@ export default function CuttingIssueForm() {
 
   const [orders, setOrders] = useState([]);
   const [approvals, setApprovals] = useState(null);
-  const [issues, setIssues] = useState(null);
   /** Received cut pieces for the order - what check 11 lets go to stitching. */
   const [pieces, setPieces] = useState(null);
 
@@ -86,8 +87,6 @@ export default function CuttingIssueForm() {
   const [noPlan, setNoPlan] = useState(false);
   const planDone = Boolean(approvalId) || noPlan;
   const [planningId, setPlanningId] = useState('');
-  /** Every fabric issue the pieces were cut from, in the order they were picked. */
-  const [fabricIssueIds, setFabricIssueIds] = useState([]);
   const [containerNo, setContainerNo] = useState('');
   const [remarks, setRemarks] = useState('');
   /*
@@ -105,7 +104,7 @@ export default function CuttingIssueForm() {
   // for on the Cut Pieces Receipt, where they were counted in. This challan
   // sends received pieces to stitching and moves no fabric.
 
-  /** The order's style panel list, when it has one: handles are then derived. */
+  /** The order's style panel list, when it has one: panels are then derived. */
   const [perBag, setPerBag] = useState(null);
 
   /*
@@ -125,9 +124,6 @@ export default function CuttingIssueForm() {
 
   const order = orders.find((o) => o.id === orderId);
   const approval = (approvals ?? []).find((a) => a.id === approvalId);
-  const chosenIssues = fabricIssueIds.map((id) => (issues ?? []).find((i) => i.id === id)).filter(Boolean);
-  const toggleIssue = (id) =>
-    setFabricIssueIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   function chooseApproval(a) {
     setNoPlan(false);
@@ -155,7 +151,6 @@ export default function CuttingIssueForm() {
   // refused.
   useEffect(() => {
     setApprovals(null);
-    setIssues(null);
     setPieces(null);
     if (!orderId) return undefined;
     let live = true;
@@ -177,16 +172,6 @@ export default function CuttingIssueForm() {
         else if (rows.length === 0) skipPlan();
       })
       .catch(loadFailed(setApprovals, 'approvals'));
-    fiApi
-      .list({ orderId, purpose: 'CUTTING', pageSize: 50 })
-      .then((r) => {
-        if (!live) return;
-        const rows = r.rows ?? [];
-        setIssues(rows);
-        const posted = rows.filter((i) => i.posted);
-        if (posted.length === 1) setFabricIssueIds([posted[0].id]);
-      })
-      .catch(loadFailed(setIssues, 'issues'));
     // Informational: a role without the receipt register simply gets no figure.
     cprApi.summary({ orderId }).then((s) => live && setPieces(s)).catch(() => setPieces(null));
     return () => {
@@ -196,12 +181,6 @@ export default function CuttingIssueForm() {
     // answers whenever the order list reloads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
-
-  // The fabric step answers itself when the approval step did and there was
-  // only one issue to choose - move straight on to the pieces.
-  useEffect(() => {
-    if (step === 3 && planDone && fabricIssueIds.length && issues?.filter((i) => i.posted).length === 1) setStep(4);
-  }, [step, planDone, fabricIssueIds, issues]);
 
   /** The eleven checks, run by the server as the form is filled in. */
   const runPreview = useCallback(async () => {
@@ -215,7 +194,6 @@ export default function CuttingIssueForm() {
           orderId,
           planningId: planningId || null,
           planApprovalId: approvalId || null,
-          fabricIssueIds,
           containerNo: containerNo || null,
           // The checks hold the whole lot, across every unit, to the plan and
           // to the received pieces - each unit's challan is a part of it.
@@ -227,7 +205,7 @@ export default function CuttingIssueForm() {
       setPreview(null);
       setError(e.message);
     }
-  }, [orderId, planningId, approvalId, fabricIssueIds, containerNo, cuttingPcs]);
+  }, [orderId, planningId, approvalId, containerNo, cuttingPcs]);
 
   useEffect(() => {
     const id = setTimeout(runPreview, 350);
@@ -260,13 +238,11 @@ export default function CuttingIssueForm() {
             orderId,
             planningId: planningId || null,
             planApprovalId: approvalId || null,
-            fabricIssueIds,
             containerNo: containerNo || null,
             firmName: u.firmName,
             plannedCutting: preview?.context.plannedCuttingPcs ?? undefined,
             cuttingPcsIssued: String(u.pcs),
-            // Derived on the server from the style's panel list where it has one.
-            handleIssued: perBag || u.handles === '' ? undefined : String(u.handles),
+            handleIssued: u.handles === '' ? undefined : String(u.handles),
             remarks: remarks || null,
           }),
         );
@@ -291,9 +267,8 @@ export default function CuttingIssueForm() {
 
   const ctx = preview?.context;
   const readyPcs = pieces ? Math.max(0, Number(pieces.pcsReadyToIssue ?? 0)) : null;
-  const handlesOf = (u) => (perBag ? (Number(u.pcs) || 0) * perBag.handlesPerBag : Number(u.handles) || 0);
-  const handles = perBag || units.some((u) => u.handles !== '')
-    ? fmtNum(units.reduce((a, u) => a + handlesOf(u), 0))
+  const handles = units.some((u) => u.handles !== '')
+    ? fmtNum(units.reduce((a, u) => a + (Number(u.handles) || 0), 0))
     : '-';
   const unitNames = units.map((u) => u.firmName).filter(Boolean);
   const repeatedUnit = unitNames.find((n, i) => unitNames.indexOf(n) !== i);
@@ -351,7 +326,6 @@ export default function CuttingIssueForm() {
                 setApprovalId('');
                 setNoPlan(false);
                 setPlanningId('');
-                setFabricIssueIds([]);
                 setContainerNo(orderContainer(id));
                 setUnits([blankUnit()]);
                 setStep(2);
@@ -432,73 +406,13 @@ export default function CuttingIssueForm() {
             )}
           </FloorStep>
 
-          {/* --- 3. The fabric issue ----------------------------------------- */}
+          {/* --- 3. The pieces ----------------------------------------------- */}
           <FloorStep
             index={3}
-            title="Which fabric it was cut from"
-            open={step === 3 && planDone}
-            done={Boolean(planDone && fabricIssueIds.length)}
-            onReopen={() => setStep(3)}
-            summary={
-              chosenIssues.length === 1
-                ? `${chosenIssues[0].issueNo}, roll ${chosenIssues[0].roll?.rollNo ?? '-'}, ` +
-                  `${fmtNum(chosenIssues[0].fabricQtyIssued)} ${chosenIssues[0].uom}`
-                : chosenIssues.length > 1
-                  ? `${chosenIssues.length} issues, ${chosenIssues.map((i) => i.issueNo).join(', ')}`
-                  : ''
-            }
-          >
-            {issues === null ? (
-              <p className="hint">Looking for fabric issued to cutting…</p>
-            ) : issues.length === 0 ? (
-              <FloorAlert kind="warning" title="No fabric issued for cutting on this order">
-                Issue the fabric to cutting on a <Link to="/fabric-issues/new">Fabric Issue</Link> first.
-              </FloorAlert>
-            ) : (
-              <>
-                {/* Tapping toggles: the pieces are often cut from several
-                    rolls, so the supervisor says when the list is complete. */}
-                <PickerList
-                  items={issues}
-                  selectedIds={fabricIssueIds}
-                  onSelect={toggleIssue}
-                  searchPlaceholder="Search an issue or roll number…"
-                  searchKeys={['issueNo']}
-                  render={(i, { selected, select }) => (
-                    <PickerCard
-                      selected={selected}
-                      onSelect={select}
-                      disabled={!i.posted}
-                      title={i.issueNo}
-                      subtitle={`roll ${i.roll?.rollNo ?? '-'}, ${i.fabricName ?? ''}`}
-                      meta={i.posted ? 'posted to the ledger' : 'not posted - cannot be cut from yet'}
-                      right={
-                        <>
-                          {fmtNum(i.fabricQtyIssued)}
-                          <div className="faint" style={{ fontSize: 11, fontWeight: 400 }}>{i.uom}</div>
-                        </>
-                      }
-                    />
-                  )}
-                />
-                {fabricIssueIds.length > 0 && (
-                  <div className="floor-actions">
-                    <BigButton onClick={() => setStep(4)}>
-                      Continue with {fabricIssueIds.length} fabric issue{fabricIssueIds.length === 1 ? '' : 's'}
-                    </BigButton>
-                  </div>
-                )}
-              </>
-            )}
-          </FloorStep>
-
-          {/* --- 4. The pieces ----------------------------------------------- */}
-          <FloorStep
-            index={4}
             title="How many pieces"
-            open={step === 4 && planDone}
+            open={step === 3 && planDone}
             done={cuttingPcs > 0}
-            onReopen={() => setStep(4)}
+            onReopen={() => setStep(3)}
             summary={`${fmtNum(cuttingPcs)} pcs to ${unitNames.join(', ') || 'stitching'}`}
           >
             {/* Typed only when the approval does not carry one. Otherwise it is
@@ -563,16 +477,14 @@ export default function CuttingIssueForm() {
                     />
                   </div>
 
-                  {!perBag && (
-                    <QtyStepper
-                      id={`ci-handles-${u.key}`}
-                      value={u.handles}
-                      onChange={(v) => setUnit(u.key, { handles: v })}
-                      uom="Pcs"
-                      label="Handles issued"
-                      compact
-                    />
-                  )}
+                  <QtyStepper
+                    id={`ci-handles-${u.key}`}
+                    value={u.handles}
+                    onChange={(v) => setUnit(u.key, { handles: v })}
+                    uom="Pcs"
+                    label="Handles issued"
+                    compact
+                  />
                 </div>
               );
             })}
@@ -599,7 +511,6 @@ export default function CuttingIssueForm() {
                 <div>
                   <div className="ci-totals-label">Handles</div>
                   <div className="ci-totals-value">{handles}</div>
-                  {perBag && <div className="ci-totals-sub">{perBag.handlesPerBag} per bag</div>}
                 </div>
                 {perBag && (
                   <div>
@@ -623,8 +534,7 @@ export default function CuttingIssueForm() {
         <aside className="ci-side">
           {!orderId ? (
             <div className="ci-side-empty">
-              Pick an order and the eleven checks run here as you fill the form in. Post stays off
-              until every one of them passes.
+              Select an order.
             </div>
           ) : (
             <>
@@ -648,7 +558,6 @@ export default function CuttingIssueForm() {
                     {ctx.plannedCuttingPcs ? `, ${fmtNum(ctx.plannedCuttingPcs)} pcs` : ''}
                   </dd>
                   <dt>Container</dt><dd>{containerNo || ctx.containerNo || '-'}</dd>
-                  <dt>Fabric</dt><dd>{ctx.fabricIssueNo ?? '-'}{ctx.rollNo ? `, roll ${ctx.rollNo}` : ''}</dd>
                   <dt>To stitching</dt><dd><strong>{cuttingPcs ? `${fmtNum(cuttingPcs)} pcs` : '-'}</strong></dd>
                   {units.length > 1 && units.map((u, i) => (
                     <Fragment key={u.key}>
@@ -686,7 +595,6 @@ export default function CuttingIssueForm() {
           { label: 'Pieces', value: fmtNum(cuttingPcs) },
           { label: 'Handles', value: handles },
           { label: 'Plan approval', value: ctx?.approvalNo ? `${ctx.approvalNo} (v${ctx.approvalVersion})` : 'None' },
-          { label: chosenIssues.length > 1 ? 'Fabric issues' : 'Fabric issue', value: ctx?.fabricIssueNo ?? '-' },
         ]}
         warning={
           'This is the last document in the pipeline. Once posted it is permanent. There is nothing ' +

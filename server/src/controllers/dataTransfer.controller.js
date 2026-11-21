@@ -89,9 +89,9 @@ export const requireImportPermission = (req, _res, next) => {
 };
 
 export const template = asyncHandler(async (req, res) => {
-  const body = importService.template(req.params.key);
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${req.params.key}-import-template.csv"`);
+  const body = await importService.template(req.params.key);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${req.params.key}-import-template.xlsx"`);
   return res.send(body);
 });
 
@@ -104,10 +104,11 @@ export const template = asyncHandler(async (req, res) => {
  * to differ.
  */
 export const runImport = asyncHandler(async (req, res) => {
-  const csvText = req.file ? req.file.buffer.toString('utf8') : req.body?.csv;
+  // A CSV, or the Excel template filled in - the service reads either.
+  const csvText = req.file ? importService.uploadAsCsv(req.file.buffer) : req.body?.csv;
 
   if (typeof csvText !== 'string' || csvText.trim() === '') {
-    throw ApiError.badRequest('No file was sent. Choose a CSV file to import.', { field: 'file' });
+    throw ApiError.badRequest('No file was sent. Choose an Excel (.xlsx) or CSV file to import.', { field: 'file' });
   }
 
   const mode = req.body?.mode ?? 'upsert';

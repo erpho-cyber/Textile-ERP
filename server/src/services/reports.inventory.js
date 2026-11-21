@@ -38,7 +38,7 @@
 
 import prisma, { notDeleted } from '../config/prisma.js';
 import { D, ageDays } from '../utils/figures.js';
-import { LOCATION, isWithJobWorker, itemShortName } from './inventory.service.js';
+import { DEFAULT_LOCATION, LOCATION, isWithJobWorker, itemShortName } from './inventory.service.js';
 
 const ZERO = D(0);
 const col = (key, label, format = 'text') => ({ key, label, format });
@@ -140,7 +140,7 @@ async function supplierStockReport(q) {
       id: true,
       ...ROLL_ITEM,
       vendor: { select: { vendorName: true, vendorCode: true } },
-      inventoryItem: { select: { itemCode: true, description: true, itemCategory: true, subCategory: true, accessoriesItem: true, accessoryType: true, colorCode: true } },
+      inventoryItem: { select: { itemCode: true, description: true, itemCategory: true, subCategory: true, accessoriesItem: true, colorCode: true } },
       receivedQty: true,
       balanceQty: true,
       rate: true,
@@ -182,6 +182,18 @@ async function supplierStockReport(q) {
 
   const suppliers = new Map();
   for (const r of rolls) {
+    // A roll with no ledger behind it (seeded from the workbook) holds its
+    // balance wherever its label says.
+    let split =
+      byLocation.get(r.id) ??
+      (D(r.balanceQty).greaterThan(0) ? new Map([[r.location || DEFAULT_LOCATION, D(r.balanceQty)]]) : new Map());
+    // A location filter keeps only what sits there, and only the rolls that
+    // have any there - received figures follow the rolls shown.
+    if (q.location) {
+      split = split.has(q.location) ? new Map([[q.location, split.get(q.location)]]) : new Map();
+      if (split.size === 0) continue;
+    }
+
     const key = supplierKey(r);
     const s = suppliers.get(key) ?? {
       key,
@@ -217,11 +229,6 @@ async function supplierStockReport(q) {
     }
     s.uoms.add(r.uom);
 
-    // A roll with no ledger behind it (seeded from the workbook) holds its
-    // balance wherever its label says.
-    const split =
-      byLocation.get(r.id) ??
-      (D(r.balanceQty).greaterThan(0) ? new Map([[r.location, D(r.balanceQty)]]) : new Map());
     const balance = [...split.values()].reduce((a, q) => a.plus(q), ZERO);
     if (balance.greaterThan(0)) {
       s.rollsInStock += 1;
@@ -324,7 +331,7 @@ async function supplierYieldReport(q) {
       select: {
         ...ROLL_ITEM,
         vendor: { select: { vendorName: true, vendorCode: true } },
-        inventoryItem: { select: { itemCode: true, description: true, itemCategory: true, subCategory: true, accessoriesItem: true, accessoryType: true, colorCode: true } },
+        inventoryItem: { select: { itemCode: true, description: true, itemCategory: true, subCategory: true, accessoriesItem: true, colorCode: true } },
         receivedQty: true,
         isRemnant: true,
         uom: true,
@@ -649,7 +656,7 @@ export const INVENTORY_ANALYSIS_REPORTS = {
     permission: 'INVENTORY.VIEW',
     excelRef: '— derived from fabric rolls and the stock ledger',
     category: 'INVENTORY',
-    filters: ['vendorId', 'itemId', 'colorCode', 'dateFrom', 'dateTo'],
+    filters: ['vendorId', 'itemId', 'colorCode', 'location', 'dateFrom', 'dateTo'],
     columns: [
       col('vendorName', 'Supplier'),
       col('itemName', 'Item'),
@@ -683,6 +690,8 @@ export const INVENTORY_ANALYSIS_REPORTS = {
     permission: 'INVENTORY.VIEW',
     excelRef: '— derived from rolls, inspections, scrutinies, dyeing receipts and cutting issues',
     category: 'INVENTORY',
+    // Heavy over a long history: the screen opens on the last 30 days.
+    defaultDays: 30,
     filters: ['vendorId', 'itemId', 'colorCode', 'dateFrom', 'dateTo'],
     columns: [
       col('itemName', 'Item'),

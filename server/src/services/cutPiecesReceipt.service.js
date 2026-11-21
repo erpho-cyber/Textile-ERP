@@ -101,6 +101,7 @@ function rollsOf(row) {
     fabricIssueId: r.fabricIssueId,
     fabricIssue: r.fabricIssue ?? null,
     fabricUom: r.fabricUom,
+    pcsCut: r.pcsCut ?? null,
     ...Object.fromEntries(FABRIC_QTYS.map((k) => [k, r[k]])),
     remnantRollNo: r.remnantRollNo,
   });
@@ -110,13 +111,29 @@ function rollsOf(row) {
 /** The fabric across all the rolls - what the lay as a whole took. */
 function fabricTotals(rolls) {
   return Object.fromEntries(
-    FABRIC_QTYS.map((k) => [k, rolls.reduce((a, r) => a.plus(D(r[k])), D(0)).toString()]),
+    ['pcsCut', ...FABRIC_QTYS].map((k) => [k, rolls.reduce((a, r) => a.plus(D(r[k])), D(0)).toString()]),
   );
 }
 
-/** A roll as compared on an edit: its issue and its six figures. */
+/** A roll as compared on an edit: its issue, its pieces and its six figures. */
 const rollKey = (r) =>
-  [r.fabricIssueId ?? '', ...FABRIC_QTYS.map((k) => D(r[k]).toFixed(4))].join('|');
+  [r.fabricIssueId ?? '', D(r.pcsCut).toFixed(4), ...FABRIC_QTYS.map((k) => D(r[k]).toFixed(4))].join('|');
+
+/**
+ * CONSUMED IS WHAT THE PIECES SHOULD HAVE TAKEN.
+ *
+ * The cutting master states the pieces cut from a roll; consumed is those
+ * pieces x the style's average fabric per piece. Only where the style has an
+ * average in the roll's unit - otherwise the typed figure stands.
+ */
+export function consumedForPieces(pcsCut, style, uom) {
+  const pcs = D(pcsCut);
+  const perPc = D(style?.avgFabricUtilizationPerPc);
+  if (!pcs.greaterThan(0) || !perPc.greaterThan(0)) return null;
+  const styleUom = (style?.avgUtilizationUom ?? 'Mtrs').trim().toLowerCase();
+  if (uom && uom.trim().toLowerCase() !== styleUom) return null;
+  return pcs.mul(perPc).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+}
 
 // ===========================================================================
 //  QUERIES
@@ -184,6 +201,74 @@ export async function getById(id) {
 export async function summary({ orderId, styleId } = {}) {
   if (!orderId) throw ApiError.badRequest('Choose an order to see its cut pieces');
   return piecesPosition(prisma, { orderId, styleId });
+}
+
+/**
+ * WHAT WAS ISSUED TO THE CUTTING FLOOR FOR THIS ORDER, AND NOT YET RECEIVED.
+ *
+ * What was issued against the order is what comes back, so a new receipt
+ * fills itself from this: one fabric row per posted cutting issue, received
+ * at the quantity issued, and the cutting master the fabric was handed to.
+ * Received is the whole issue, so an issue any earlier receipt - or a challan
+ * from before the fabric moved here - has already accounted for is left out.
+ *
+ * `excludeReceiptId` leaves out the receipt being edited, whose own figures
+ * are not "already accounted for".
+ */
+export async function openFabricIssues({ orderId, excludeReceiptId } = {}) {
+  if (!orderId) throw ApiError.badRequest('Choose an order to see its fabric issues');
+  const issues = await prisma.fabricIssue.findMany({
+    where: { orderId, purpose: 'CUTTING', deletedAt: null, postedAt: { not: null } },
+    orderBy: [{ issueDate: 'asc' }, { issueNo: 'asc' }],
+    include: { roll: { select: { rollNo: true, colorCode: true } } },
+  });
+  if (!issues.length) return [];
+  const ids = issues.map((i) => i.id);
+  const notThis = excludeReceiptId ? { id: { not: excludeReceiptId } } : {};
+
+  const [heads, rolls, challans] = await Promise.all([
+    prisma.cutPiecesReceipt.groupBy({
+      by: ['fabricIssueId'],
+      where: { fabricIssueId: { in: ids }, deletedAt: null, ...notThis },
+      _sum: { issuedQty: true },
+    }),
+    prisma.cutPiecesReceiptRoll.groupBy({
+      by: ['fabricIssueId'],
+      where: {
+        fabricIssueId: { in: ids },
+        receipt: { deletedAt: null, ...notThis },
+      },
+      _sum: { issuedQty: true },
+    }),
+    prisma.cuttingIssue.groupBy({
+      by: ['fabricIssueId'],
+      where: { fabricIssueId: { in: ids }, deletedAt: null, status: { not: 'CANCELLED' } },
+      _sum: { issuedQty: true },
+    }),
+  ]);
+  const accounted = new Map();
+  for (const g of [...heads, ...rolls, ...challans]) {
+    accounted.set(g.fabricIssueId, D(accounted.get(g.fabricIssueId)).plus(D(g._sum.issuedQty)));
+  }
+
+  return issues
+    .map((i) => {
+      const done = D(accounted.get(i.id));
+      const open = D(i.fabricQtyIssued).minus(done);
+      return {
+        id: i.id,
+        issueNo: i.issueNo,
+        issueDate: i.issueDate,
+        rollNo: i.roll?.rollNo ?? null,
+        colorCode: i.roll?.colorCode ?? null,
+        uom: i.uom,
+        fabricQtyIssued: D(i.fabricQtyIssued).toFixed(4),
+        accountedQty: done.toFixed(4),
+        openQty: (open.greaterThan(0) ? open : D(0)).toFixed(4),
+        issuedToName: i.issuedToName ?? null,
+      };
+    })
+    .filter((i) => D(i.accountedQty).isZero());
 }
 
 /**
@@ -333,15 +418,13 @@ async function resolveRefs(tx, input, existing = {}) {
 }
 
 /**
- * THE HANDLE AND PANEL COUNTS COME FROM THE STYLE, NOT FROM THE KEYBOARD.
+ * HANDLES ARE COUNTED BY HAND; PANELS COME FROM THE STYLE.
  *
- * Where the style has a panel list, handles received is good pieces x handles
- * per bag, and the panels are counted component by component. Both are frozen
- * on the receipt together with the multiplier, so a later correction to the
- * style does not rewrite what this receipt says was counted.
- *
- * A style with no panel list keeps the typed handle count it always had -
- * treating it as zero would under-count every receipt for an old style.
+ * Handles received is always the typed count - handles are cut separately and
+ * do not follow the bag count. Where the style has a panel list, the panels
+ * are counted component by component and frozen on the receipt together with
+ * the multiplier, so a later correction to the style does not rewrite what
+ * this receipt says was counted.
  */
 async function derivePanels(tx, styleId, pcsReceived, typedHandles) {
   const components = await tx.styleComponent.findMany({
@@ -351,7 +434,7 @@ async function derivePanels(tx, styleId, pcsReceived, typedHandles) {
   const counts = panelCounts(components, pcsReceived);
   if (!counts) {
     return {
-      handlesReceived: D(typedHandles),
+      handlesReceived: D(typedHandles ?? 0),
       panelsPerBag: null,
       handlesPerBag: null,
       panelsReceived: null,
@@ -359,7 +442,7 @@ async function derivePanels(tx, styleId, pcsReceived, typedHandles) {
     };
   }
   return {
-    handlesReceived: D(counts.handles),
+    handlesReceived: D(typedHandles ?? 0),
     panelsPerBag: counts.panelsPerBag,
     handlesPerBag: counts.handlesPerBag,
     panelsReceived: D(counts.panels),
@@ -380,10 +463,28 @@ async function derivePanels(tx, styleId, pcsReceived, typedHandles) {
  * rolls to write; no fabric at all when the receipt carries none.
  */
 async function postFabric(tx, { receipt, rolls = [], refs, actor }) {
+  const [style, issueUoms] = await Promise.all([
+    tx.style.findFirst({
+      where: { id: refs.styleId },
+      select: { avgFabricUtilizationPerPc: true, avgUtilizationUom: true },
+    }),
+    tx.fabricIssue.findMany({
+      where: { id: { in: rolls.map((r) => r.fabricIssueId).filter(Boolean) } },
+      select: { id: true, uom: true },
+    }),
+  ]);
+  const uomOf = new Map(issueUoms.map((i) => [i.id, i.uom]));
+
   // A row left wholly blank is not a roll.
   const entered = rolls
-    .map((r) => ({ ...r, figures: Object.fromEntries(FABRIC_QTYS.map((k) => [k, D(r[k])])) }))
-    .filter((r) => r.fabricIssueId || FABRIC_QTYS.some((k) => r.figures[k].greaterThan(0)));
+    .map((r) => {
+      const pcsCut = D(r.pcsCut).greaterThan(0) ? D(r.pcsCut) : null;
+      const figures = Object.fromEntries(FABRIC_QTYS.map((k) => [k, D(r[k])]));
+      const derived = pcsCut && consumedForPieces(pcsCut, style, r.fabricUom ?? uomOf.get(r.fabricIssueId));
+      if (derived) figures.consumedQty = derived;
+      return { ...r, pcsCut, figures };
+    })
+    .filter((r) => r.fabricIssueId || r.pcsCut || FABRIC_QTYS.some((k) => r.figures[k].greaterThan(0)));
 
   if (entered.length === 0) {
     return { header: { fabricIssueId: null, ...NO_FABRIC }, extra: [] };
@@ -421,6 +522,15 @@ async function postFabric(tx, { receipt, rolls = [], refs, actor }) {
       orderId: refs.orderId,
       label: 'this receipt',
     });
+    // RECEIVED IS WHAT WAS ISSUED. The cloth that reached the floor is the
+    // issue's own quantity; the cutter accounts for it, not re-measures it.
+    if (!r.figures.issuedQty.equals(D(fabricIssue.fabricQtyIssued))) {
+      throw ApiError.badRequest(
+        `${entered.length > 1 ? `Roll ${i + 1}` : `Receipt ${receipt.receiptNo}`}: received must be the ` +
+          `fabric issued on ${fabricIssue.issueNo}, ${D(fabricIssue.fabricQtyIssued).toFixed(2)} ${fabricIssue.uom ?? ''}.`.trimEnd(),
+        { field: `rolls.${i}.issuedQty` },
+      );
+    }
     const uom = r.fabricUom ?? fabricIssue.uom ?? 'Mtrs';
 
     // One after another, in the same transaction: two issues of one roll see
@@ -443,6 +553,7 @@ async function postFabric(tx, { receipt, rolls = [], refs, actor }) {
       lineNo: i + 1,
       fabricIssueId: fabricIssue.id,
       fabricUom: uom,
+      pcsCut: r.pcsCut,
       ...r.figures,
       remnantRollNo: ledger.remnantRollNo,
       moved: ledger.moved,
@@ -454,6 +565,7 @@ async function postFabric(tx, { receipt, rolls = [], refs, actor }) {
     header: {
       fabricIssueId: first.fabricIssueId,
       fabricUom: first.fabricUom,
+      pcsCut: first.pcsCut,
       ...Object.fromEntries(FABRIC_QTYS.map((k) => [k, first[k]])),
       remnantRollNo: first.remnantRollNo,
       stockPostedAt: posted.some((p) => p.moved) ? new Date() : null,
@@ -463,6 +575,7 @@ async function postFabric(tx, { receipt, rolls = [], refs, actor }) {
 }
 
 const NO_FABRIC = {
+  pcsCut: null,
   ...Object.fromEntries(FABRIC_QTYS.map((k) => [k, D(0)])),
   remnantRollNo: null,
 };

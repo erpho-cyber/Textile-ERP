@@ -91,7 +91,8 @@ import {
   describeItem,
   postMovement,
   recomputeBalance,
-  resolveOrCreateItem,
+  masterItemFor,
+  shadeFromList,
 } from './inventory.service.js';
 
 /**
@@ -154,7 +155,6 @@ const INCLUDE = {
       item: true,
       subCategory: true,
       accessoriesItem: true,
-      accessoryType: true,
       uom: true,
       orderQty: true,
       receivedQty: true,
@@ -421,6 +421,18 @@ async function resolvePurchaseOrder(purchaseOrderId) {
   return po;
 }
 
+/** A PO line's item, as the Item Master identifies it. */
+const poItemSource = (po) => ({
+  item: po.item,
+  subCategory: po.subCategory,
+  accessoriesItem: po.accessoriesItem,
+  colorCode: po.colorCode,
+  gsm: po.gsm,
+  count: po.count,
+  content: po.content,
+  uom: po.uom,
+});
+
 /**
  * Whether a purchase order may take goods. Asked when the receipt is prepared
  * and again inside the transaction, on the locked row: a PO cancelled or
@@ -653,7 +665,7 @@ export async function listByPurchaseOrder(query) {
           orderBy: { lineNo: 'asc' },
           select: {
             id: true, poId: true, lineNo: true, item: true, subCategory: true,
-            accessoriesItem: true, accessoryType: true, colorCode: true,
+            accessoriesItem: true, colorCode: true,
             uom: true, orderQty: true, receivedQty: true, status: true,
             grns: {
               where: receiptWhere,
@@ -973,6 +985,9 @@ async function prepareLine(input) {
   await validateDropdowns(input);
 
   const po = await resolvePurchaseOrder(input.purchaseOrderId);
+  // The stock item comes from the Item Master - a receipt no longer creates
+  // one. Asked here so a missing item fails before anything is written.
+  await masterItemFor(poItemSource(po), { field: 'purchaseOrderId' });
   const gatePass = await resolveGatePass(input.gatePassId, po);
 
   // A bill is receipted once. The unique index on (purchase_order_id, bill_no)
@@ -1133,23 +1148,8 @@ async function lockAndRefresh(tx, ctx) {
  */
 async function writeLine(tx, ctx, { header, lineNo }, actor) {
   const { input, po, gatePass, receivingQty, inventoryRate, assessment, gst, location, rollsIn } = ctx;
-    // 1. The item this receipt stocks. Created on first purchase.
-    const { item } = await resolveOrCreateItem(
-      tx,
-      {
-        item: po.item,
-        subCategory: po.subCategory,
-        accessoriesItem: po.accessoriesItem,
-        accessoryType: po.accessoryType,
-        colorCode: po.colorCode,
-        gsm: po.gsm,
-        count: po.count,
-        content: po.content,
-        uom: po.uom,
-        hsnCode: input.hsnCode ?? po.hsnCode,
-      },
-      actor.userId,
-    );
+    // 1. The item this receipt stocks: the PO line's Item Master item.
+    const item = await masterItemFor(poItemSource(po), { db: tx, field: 'purchaseOrderId' });
 
     // 2. The GRN. Posted immediately - see the note at the top of this file.
     // Multi-line: line 1 carries the receipt number bare, later lines "/n".
@@ -1243,7 +1243,8 @@ async function writeLine(tx, ctx, { header, lineNo }, actor) {
             qty: spec.qty,
             rate: inventoryRate,
             location,
-            shade: spec.shade ?? null,
+            // L_Shade - Color / Dye.
+            shade: await shadeFromList(spec.shade),
             dyeLot: spec.dyeLot ?? null,
             shadeMarkedByName: spec.shade || spec.dyeLot ? actor.fullName ?? null : null,
             // Every received roll waits for inward inspection - a record, not
@@ -1398,7 +1399,7 @@ export async function getDocument(headerId) {
         where: { deletedAt: null },
         orderBy: { lineNo: 'asc' },
         include: {
-          purchaseOrder: { select: { id: true, poId: true, headerId: true, subCategory: true, accessoriesItem: true, accessoryType: true, colorCode: true } },
+          purchaseOrder: { select: { id: true, poId: true, headerId: true, subCategory: true, accessoriesItem: true, colorCode: true } },
           _count: { select: { rolls: true } },
         },
       },
@@ -1669,7 +1670,6 @@ export async function preview({ purchaseOrderId, receivingQty, inventoryRate }) 
       item: po.item,
       subCategory: po.subCategory,
       accessoriesItem: po.accessoriesItem,
-      accessoryType: po.accessoryType,
       uom: po.uom,
       orderQty: D(po.orderQty).toFixed(4),
       receivedQty: D(po.receivedQty).toFixed(4),
@@ -1692,7 +1692,7 @@ export async function preview({ purchaseOrderId, receivingQty, inventoryRate }) 
     ...assessment,
     amount: assessment.amount.toFixed(2),
     variationPct: assessment.variationPct.toFixed(6),
-    /** The stock item this will land on, if it already exists. */
+    /** The Item Master item this will land on - null if the PO names one the master lacks. */
     item: await previewItem(po),
     isRollTracked: po.item === 'Fabric',
     nextGrnNo: await peekNumber('GRN'),
@@ -1708,7 +1708,6 @@ async function previewItem(po) {
         itemCategory: po.item,
         subCategory: po.subCategory ?? '',
         accessoriesItem: po.accessoriesItem ?? '',
-        accessoryType: po.accessoryType ?? '',
         colorCode: po.colorCode ?? '',
         gsm: po.gsm ?? '',
         count: po.count ?? '',
@@ -1727,13 +1726,13 @@ async function previewItem(po) {
       balances: existing.balances,
     };
   }
+  // Not in the Item Master: the receipt will be refused until it is added.
   return {
     exists: false,
-    itemCode: await peekNumber('INVENTORY_ITEM'),
+    itemCode: null,
     description: describeItem({ ...po, itemCategory: po.item }),
     isRollTracked: po.item === 'Fabric',
     balances: [],
-    note: 'This is the first receipt of this item - a stock item will be created for it.',
   };
 }
 

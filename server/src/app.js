@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import routes from './routes/index.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { auditContext } from './config/auditContext.js';
+import { requestTiming } from './middleware/requestTiming.js';
 import { ApiError } from './utils/ApiError.js';
 
 export function createApp() {
@@ -83,6 +84,17 @@ export function createApp() {
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
+      /*
+       * Preflights are cached by the browser for two hours.
+       *
+       * The deployed client (Static Web App) and the API (App Service) are on
+       * different hosts, and every call carries an Authorization header, so
+       * every call needs a preflight OPTIONS first. Without this header Chrome
+       * keeps a preflight for five seconds, which in practice meant two round
+       * trips to Central India for every request - the bulk of a report's 3-5 s.
+       * Chrome caps the value at 7200; Firefox honours up to 86400.
+       */
+      maxAge: 7200,
       /*
        * A header the browser cannot read is a header that does not exist.
        *
@@ -176,12 +188,8 @@ export function createApp() {
     next();
   });
 
-  if (env.NODE_ENV === 'development') {
-    app.use((req, _res, next) => {
-      process.stdout.write(`${req.method} ${req.originalUrl}\n`);
-      next();
-    });
-  }
+  // How long each request took - see middleware/requestTiming.js.
+  if (env.NODE_ENV !== 'test') app.use(requestTiming);
 
   app.use('/api', routes);
 

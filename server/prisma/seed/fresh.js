@@ -442,7 +442,7 @@ const STYLES = [
       { itemCategory: 'Fabric', subCategory: '12 oz', content: '100% Cotton', gsm: '340 GSM', count: '12x12', construction: '76x28', colorCode: 'Night Black', uom: 'Mtrs', avgUtilisationPerPiece: '0.85', wastagePct: '0.03', hsnCode: '52091200', description: '12 oz cotton canvas body' },
       { itemCategory: 'Fabric', colorCode: 'Night Black', uom: 'Mtrs', avgUtilisationPerPiece: '0.55', wastagePct: '0.03', hsnCode: '54075200', description: '100% polyester lining', variant: 'Black' },
       { itemCategory: 'Accessories', accessoriesItem: 'Newar / Webbing', uom: 'Mtrs', avgUtilisationPerPiece: '1.4', wastagePct: '0.02', hsnCode: '58063200', description: 'Cotton webbing handles', variant: '2.5 cm', remarks: '2 handles x 70 cm (60 cm drop + 5 cm each end), 4 bar tacks each end' },
-      { itemCategory: 'Accessories', accessoriesItem: 'Zipper', accessoryType: '#5 metal 20cm', uom: 'Pcs', avgUtilisationPerPiece: '1', wastagePct: '0.01', hsnCode: '96071110', description: 'YKK #5 metal zip, color 580', remarks: 'Inside pocket only' },
+      { itemCategory: 'Accessories', accessoriesItem: 'Zipper', uom: 'Pcs', avgUtilisationPerPiece: '1', wastagePct: '0.01', hsnCode: '96071110', description: 'YKK #5 metal zip, color 580', remarks: 'Inside pocket only' },
       { itemCategory: 'Accessories', accessoriesItem: 'Snap Button', uom: 'Pcs', avgUtilisationPerPiece: '1', wastagePct: '0.02', hsnCode: '96062200', description: 'Magnetic snap, main compartment', variant: '18 mm' },
       wovenLabel, careLabel, hangTag,
     ],
@@ -474,7 +474,7 @@ const STYLES = [
     remarks: 'Fabric is bought greige (Natural) and piece-dyed Navy Blue before cutting.',
     bom: [
       { itemCategory: 'Fabric', subCategory: '10 oz', content: 'Canvas Cotton', gsm: '280 GSM', count: '10x6', construction: '48x28', colorCode: 'Natural', uom: 'Mtrs', avgUtilisationPerPiece: '1.1', wastagePct: '0.03', hsnCode: '52091100', description: 'Greige canvas, dyed Navy Blue at the dyer' },
-      { itemCategory: 'Accessories', accessoriesItem: 'Cotton Handle', accessoryType: '1.5" webbing', uom: 'Pcs', avgUtilisationPerPiece: '2', wastagePct: '0.01', hsnCode: '63079090', description: 'Short cotton handle, navy', variant: '28 cm drop' },
+      { itemCategory: 'Accessories', accessoriesItem: 'Cotton Handle', uom: 'Pcs', avgUtilisationPerPiece: '2', wastagePct: '0.01', hsnCode: '63079090', description: 'Short cotton handle, navy', variant: '28 cm drop' },
       { itemCategory: 'Accessories', accessoriesItem: 'Insulation Sheet', uom: 'Pcs', avgUtilisationPerPiece: '1', wastagePct: '0.01', description: 'Base board insert', variant: '44 x 15 cm' },
       wovenLabel, careLabel, hangTag,
     ],
@@ -506,7 +506,7 @@ const STYLES = [
     artworkVersion: 'ART-003 v2',
     bom: [
       { itemCategory: 'Fabric', subCategory: '10 oz', content: '100% Cotton', gsm: '280 GSM', count: '10x6', construction: '48x28', colorCode: 'Off White', uom: 'Mtrs', avgUtilisationPerPiece: '0.75', wastagePct: '0.03', hsnCode: '52091100', description: '10 oz cotton canvas, Off White' },
-      { itemCategory: 'Accessories', accessoriesItem: 'Cotton Handle', accessoryType: '1.25" webbing', uom: 'Pcs', avgUtilisationPerPiece: '2', wastagePct: '0.01', hsnCode: '63079090', description: 'Long cotton webbing handle', variant: '65 cm drop' },
+      { itemCategory: 'Accessories', accessoriesItem: 'Cotton Handle', uom: 'Pcs', avgUtilisationPerPiece: '2', wastagePct: '0.01', hsnCode: '63079090', description: 'Long cotton webbing handle', variant: '65 cm drop' },
       wovenLabel, careLabel, hangTag,
     ],
     components: [

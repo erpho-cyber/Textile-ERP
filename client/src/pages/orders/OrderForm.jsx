@@ -509,8 +509,7 @@ function OrderFormFields({ order, onSaved, onCancel, onDiscardDraft }) {
 
         {!isNew && order.excessApprovalStatus === 'APPROVED' && (
           <Alert kind="warning">
-            The excess on this order is approved. Changing the quantity or the excess sends it back
-            to the Director for a fresh decision.
+            Excess approved. Changing quantity or excess needs a fresh approval.
           </Alert>
         )}
 

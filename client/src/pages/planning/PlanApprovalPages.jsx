@@ -502,8 +502,7 @@ export function PlanApprovalDetail() {
 
       {a.approvalStatus === 'PENDING' && (
         <Alert kind="warning">
-          Version {a.version} is awaiting a decision. Nothing can be cut against this order and
-          container until a version is approved.
+          Version {a.version} is awaiting a decision.
           {canDecide && (
             <span className="row" style={{ marginTop: 8 }}>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => setDialog('approve')}>
@@ -527,7 +526,7 @@ export function PlanApprovalDetail() {
           )}
           {a.awaitingRectification && (
             <div style={{ marginTop: 6 }}>
-              This rejection has not been rectified yet. Raising the next version is how it moves on.
+              Not rectified yet.
             </div>
           )}
         </Alert>
@@ -535,8 +534,7 @@ export function PlanApprovalDetail() {
 
       {a.approvalStatus === 'APPROVED' && (
         <Alert kind="success">
-          Approved by {a.approvedByName} on {fmtDate(a.approvedDate)}. Cutting may be issued against
-          it, and this version can never change.
+          Approved by {a.approvedByName} on {fmtDate(a.approvedDate)}.
         </Alert>
       )}
 
@@ -745,10 +743,7 @@ function DecisionDialog({ approval, mode, onCancel, onDone }) {
         </p>
 
         {mode === 'approve' && (
-          <Alert kind="warning">
-            An approved version is immutable. Cutting can be issued against it from the moment it is
-            approved, so there is no window in which it can be edited afterwards.
-          </Alert>
+          <Alert kind="warning">An approved version cannot be edited.</Alert>
         )}
 
         <Field label={config.needsReason ? 'Reason' : 'Remarks'} required={config.needsReason}>

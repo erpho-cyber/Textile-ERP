@@ -14,7 +14,7 @@
  * ---------------------------------------------------------------------------
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useResourceList } from '../../hooks/useResourceList.js';
@@ -41,7 +41,7 @@ import {
   TextInput,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, DocTitle, Figure, Figures } from '../shared/Detail.jsx';
 import { fmtDate, fmtDateTime, fmtNum, fmtOrder, toDateInput, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
@@ -74,8 +74,11 @@ let rollKeySeq = 0;
 const blankRoll = () => ({
   key: ++rollKeySeq,
   fabricIssueId: '',
+  pcsCut: '',
   ...Object.fromEntries(FABRIC_KEYS.map((k) => [k, ''])),
 });
+
+const norm = (s) => (s ?? '').trim().toLowerCase();
 
 /** One roll's equation: what it took, and by how much it fails to balance. */
 function reconcileRoll(r) {
@@ -83,9 +86,13 @@ function reconcileRoll(r) {
   const issued = n('issuedQty');
   const accounted = FABRIC_KEYS.slice(1).reduce((a, k) => a + n(k), 0);
   const difference = Number((issued - accounted).toFixed(4));
-  const entered = Boolean(r.fabricIssueId) || FABRIC_KEYS.some((k) => r[k] !== '');
+  const entered = Boolean(r.fabricIssueId) || r.pcsCut !== '' || FABRIC_KEYS.some((k) => r[k] !== '');
+  // Received fills itself from the issue, so a row only counts as being
+  // worked on - and can be shown as wrong - once its breakdown is typed into.
+  const started = r.pcsCut !== '' || FABRIC_KEYS.slice(1).some((k) => r[k] !== '');
   return {
     entered,
+    started,
     issued,
     difference,
     balances: issued > 0 && difference === 0,
@@ -268,7 +275,7 @@ export function CutPiecesReceiptDetail() {
   return (
     <>
       <PageHeader
-        title={`Cut pieces receipt ${row.receiptNo}`}
+        title={<DocTitle no={row.receiptNo} badge={row.stockPostedAt ? 'Posted' : null} badgeKind="approved" />}
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/cut-pieces-receipts')}>
@@ -296,11 +303,22 @@ export function CutPiecesReceiptDetail() {
         </Alert>
       )}
 
+      <Figures>
+        <Figure label="Good pieces" value={fmtNum(row.pcsReceived)} unit="pcs" />
+        <Figure
+          label="Rejected"
+          value={fmtNum(row.pcsRejected)}
+          unit="pcs"
+          tone={Number(row.pcsRejected) > 0 ? 'warn' : undefined}
+        />
+        <Figure label="Handles" value={fmtNum(row.handlesReceived)} />
+        {row.panelsReceived != null && <Figure label="Panels" value={fmtNum(row.panelsReceived)} />}
+      </Figures>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">Received from cutting</div>
         <div className="card-body">
           <DetailGrid>
-            <Detail label="Receipt No" value={row.receiptNo} mono />
             <Detail label="Date" value={fmtDate(row.receiptDate)} />
             <Detail
               label="Order"
@@ -311,20 +329,7 @@ export function CutPiecesReceiptDetail() {
             <Detail label="Cutting master" value={row.cuttingMasterName} sub={row.cuttingMaster?.empId} />
             <Detail label="Color" value={row.colorCode} />
             <Detail label="Lot No" value={row.lotNo} />
-            <Detail label="Good pieces" value={fmtNum(row.pcsReceived)} />
-            <Detail label="Rejected pieces" value={fmtNum(row.pcsRejected)} />
-            <Detail
-              label="Handles"
-              value={fmtNum(row.handlesReceived)}
-              sub={row.handlesPerBag != null ? `${row.handlesPerBag} per bag, from the style` : 'Typed'}
-            />
-            {row.panelsReceived != null && (
-              <Detail
-                label="Panels"
-                value={fmtNum(row.panelsReceived)}
-                sub={`${row.panelsPerBag} per bag, from the style`}
-              />
-            )}
+            {row.panelsReceived != null && <Detail label="Panels per bag" value={row.panelsPerBag} />}
             <Detail label="Received by" value={row.receivedByName} sub={fmtDateTime(row.createdAt)} />
             {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
           </DetailGrid>
@@ -406,10 +411,14 @@ function FabricCard({ row }) {
   const rolls = row.rolls ?? [];
   const uoms = [...new Set(rolls.map((r) => r.fabricUom ?? 'Mtrs'))];
   const carries = rolls.length > 0;
-  // Remnants are shown only on an older receipt that recorded some.
-  const detailFields = rolls.some((r) => Number(r.remnantQty) > 0)
+  // Remnants are shown only on an older receipt that recorded some, pieces
+  // cut only once a receipt carries them.
+  let detailFields = rolls.some((r) => Number(r.remnantQty) > 0)
     ? [...FABRIC_FIELDS.slice(0, 3), REMNANT_FIELD, ...FABRIC_FIELDS.slice(3)]
     : FABRIC_FIELDS;
+  if (rolls.some((r) => r.pcsCut != null)) {
+    detailFields = [detailFields[0], ['pcsCut', 'Pieces cut', 'Pieces cut from this roll.'], ...detailFields.slice(1)];
+  }
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header">
@@ -423,9 +432,7 @@ function FabricCard({ row }) {
       <div className="card-body">
         {!carries ? (
           <p className="muted" style={{ margin: 0 }}>
-            No fabric recorded on this receipt - its cloth was accounted for on another receipt
-            of the same cut, or it was received before fabric moved here.
-            {!row.stockPostedAt && ' Edit the receipt to add it.'}
+            No fabric recorded.
           </p>
         ) : (
           <TableWrap>
@@ -450,7 +457,7 @@ function FabricCard({ row }) {
                     <td>{r.fabricUom}</td>
                     {detailFields.map(([k]) => (
                       <td key={k} className="num">
-                        {fmtNum(r[k])}
+                        {k === 'pcsCut' && r.pcsCut == null ? '-' : fmtNum(r[k])}
                         {k === 'remnantQty' && r.remnantRollNo && (
                           <div className="faint" style={{ fontSize: 12 }}>as {r.remnantRollNo}</div>
                         )}
@@ -572,6 +579,7 @@ function ReceiptModal({ existing, onClose, onSaved }) {
       ? existing.rolls.map((r) => ({
           key: ++rollKeySeq,
           fabricIssueId: r.fabricIssueId ?? '',
+          pcsCut: r.pcsCut != null ? String(Number(r.pcsCut)) : '',
           ...Object.fromEntries(FABRIC_KEYS.map((k) => [k, Number(r[k]) > 0 ? String(r[k]) : ''])),
         }))
       : [blankRoll()],
@@ -585,6 +593,17 @@ function ReceiptModal({ existing, onClose, onSaved }) {
   /** Once posted, the ledger already says where the cloth went: read-only. */
   const fabricPosted = Boolean(existing?.stockPostedAt);
   const [fabricIssues, setFabricIssues] = useState([]);
+  /** Issues of the order not yet received elsewhere; null until known. */
+  const [openIssues, setOpenIssues] = useState(null);
+  const openIssueIds = openIssues ? new Set(openIssues.map((i) => i.id)) : null;
+
+  /** The cutting master named on the form - the fabric handed to them is what comes back. */
+  const masterKey = norm(
+    form.cuttingMasterId
+      ? employeeOptions.find((e) => e.id === form.cuttingMasterId)?.empName
+      : form.cuttingMasterName,
+  );
+  const handedToMaster = (issue) => !masterKey || norm(issue.issuedToName) === masterKey;
 
   const [summary, setSummary] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -597,18 +616,39 @@ function ReceiptModal({ existing, onClose, onSaved }) {
    */
   const chosenOrder = orderOptions.find((o) => o.id === form.orderId);
   const styleId = chosenOrder?.styleId ?? chosenOrder?.style?.id ?? existing?.styleId ?? null;
-  const [perBag, setPerBag] = useState(null);
+  const [style, setStyle] = useState(null);
   useEffect(() => {
     if (!styleId) {
-      setPerBag(null);
+      setStyle(null);
       return;
     }
     stylesApi
       .get(styleId)
-      .then((st) => setPerBag(st?.panelsPerBag ?? null))
-      .catch(() => setPerBag(null));
+      .then((st) => setStyle(st ?? null))
+      .catch(() => setStyle(null));
   }, [styleId]);
-  const derivedHandles = perBag ? Number(form.pcsReceived || 0) * perBag.handlesPerBag : null;
+  const perBag = style?.panelsPerBag ?? null;
+
+  /*
+   * CONSUMED IS WHAT THE PIECES SHOULD HAVE TAKEN: pieces cut from the roll x
+   * the style's average fabric per piece, where the style has one in the
+   * roll's unit. Worked in ten-thousandths so it matches the server exactly.
+   */
+  const perPc = Number(style?.avgFabricUtilizationPerPc) > 0 ? Number(style.avgFabricUtilizationPerPc) : null;
+  const perPcUom = style?.avgUtilizationUom ?? 'Mtrs';
+  const derivesConsumed = (r) => {
+    if (!perPc) return false;
+    const uom = fabricIssues.find((x) => x.id === r.fabricIssueId)?.uom;
+    return !uom || norm(uom) === norm(perPcUom);
+  };
+  const withConsumed = (r) => {
+    if (!derivesConsumed(r)) return r;
+    const pcs = Number(r.pcsCut);
+    return {
+      ...r,
+      consumedQty: r.pcsCut === '' || !(pcs > 0) ? '' : String(Math.round(pcs * Math.round(perPc * 10000)) / 10000),
+    };
+  };
 
   useEffect(() => {
     ordersApi
@@ -644,25 +684,98 @@ function ReceiptModal({ existing, onClose, onSaved }) {
   }, [form.orderId]);
 
   /*
+   * WHAT WAS ISSUED COMES BACK. On a new receipt, picking the order takes the
+   * colour and the cutting master from the cutting issues still open for it.
+   * Only blanks are filled: a name already typed is the person's, and stays.
+   */
+  useEffect(() => {
+    if (fabricPosted || !form.orderId) {
+      setOpenIssues(null);
+      return undefined;
+    }
+    let live = true;
+    cprApi
+      .openFabric({ orderId: form.orderId, ...(editing ? { excludeReceiptId: existing.id } : {}) })
+      .then((open) => {
+        if (!live) return;
+        // Only issues not yet received may be picked on a row.
+        setOpenIssues(open ?? []);
+        if (editing || !open?.length) return;
+        setForm((f) => {
+          if (f.orderId !== form.orderId) return f;
+          const handedTo = open.map((i) => i.issuedToName).find(Boolean) ?? '';
+          const master = handedTo
+            ? employeeOptions.find((e) => norm(e.empName) === norm(handedTo))
+            : null;
+          const noMaster = !f.cuttingMasterId && !f.cuttingMasterName.trim();
+          return {
+            ...f,
+            colorCode: f.colorCode || open.find((i) => i.colorCode)?.colorCode || '',
+            ...(noMaster && master ? { cuttingMasterId: master.id } : {}),
+            ...(noMaster && !master && handedTo ? { cuttingMasterName: handedTo } : {}),
+          };
+        });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // employeeOptions is read for the name match; re-running on it would refill a cleared table.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.orderId, editing, fabricPosted]);
+
+  /*
+   * AGAINST THE ORDER AND THE CUTTING MASTER. The fabric table holds one row
+   * per cutting issue still open for the order and handed to the master named
+   * on the form, received at the quantity issued. A different master refills
+   * it - until a row's breakdown is typed into, after which it is the person's.
+   */
+  useEffect(() => {
+    if (editing || fabricPosted || !openIssues) return;
+    setForm((f) => {
+      const untouched = f.rolls.every((r) => r.pcsCut === '' && FABRIC_KEYS.slice(1).every((k) => r[k] === ''));
+      if (!untouched) return f;
+      const mine = openIssues.filter(handedToMaster);
+      const ids = mine.map((i) => i.id).join('|');
+      if (ids === f.rolls.map((r) => r.fabricIssueId).join('|')) return f;
+      return {
+        ...f,
+        rolls: mine.length
+          ? mine.map((i) => ({ ...blankRoll(), fabricIssueId: i.id, issuedQty: String(Number(i.fabricQtyIssued)) }))
+          : [blankRoll()],
+      };
+    });
+    // handedToMaster reads masterKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openIssues, masterKey, editing, fabricPosted]);
+
+  /*
    * C6 - the equation, checked live and per roll so the cutting master sees
    * each one balance before saving. The server checks it again, and a CHECK
    * constraint under that; this is the courtesy, not the control.
    */
   const fabric = (() => {
-    const rolls = form.rolls.map((r) => ({ ...r, check: reconcileRoll(r) }));
+    const rolls = form.rolls.map(withConsumed).map((r) => ({ ...r, check: reconcileRoll(r) }));
     const entered = rolls.filter((r) => r.check.entered);
+    const uoms = [...new Set(entered.map((r) => fabricIssues.find((x) => x.id === r.fabricIssueId)?.uom ?? 'Mtrs'))];
+    const total = (k) => Number(entered.reduce((a, r) => a + Number(r[k] || 0), 0).toFixed(4));
     return {
       rolls,
       entered,
+      // Totals only add up when every roll is in one unit.
+      totals: entered.length > 1 && uoms.length === 1
+        ? { uom: uoms[0], ...Object.fromEntries(['pcsCut', ...FABRIC_FIELDS.map(([k]) => k)].map((k) => [k, total(k)])) }
+        : null,
       issued: entered.reduce((a, r) => a + r.check.issued, 0),
-      // The first roll that does not balance, by its place in the table.
-      firstBad: rolls.findIndex((r) => r.check.entered && !r.check.balances),
+      // The first roll being worked on that does not balance, by its place in the table.
+      firstBad: rolls.findIndex((r) => r.check.started && !r.check.balances),
+      anyStarted: rolls.some((r) => r.check.started),
       // Blank is fine; every roll entered must balance and name its fabric issue.
       ok: rolls.every((r) => r.check.ok),
     };
   })();
 
-  const hasCount = [form.pcsReceived, form.pcsRejected, perBag ? derivedHandles : form.handlesReceived]
+  const hasCount = [form.pcsReceived, form.pcsRejected, form.handlesReceived]
     .some((v) => Number(v) > 0);
   const hasMaster = Boolean(form.cuttingMasterId || form.cuttingMasterName.trim());
   const ready = form.orderId && hasMaster && hasCount && form.pcsReceived !== '' &&
@@ -688,6 +801,7 @@ function ReceiptModal({ existing, onClose, onSaved }) {
         : {
             rolls: fabric.entered.map((r) => ({
               fabricIssueId: r.fabricIssueId || null,
+              pcsCut: r.pcsCut === '' ? null : String(r.pcsCut),
               ...Object.fromEntries(FABRIC_KEYS.map((k) => [k, String(r[k] || 0)])),
             })),
           }),
@@ -729,6 +843,9 @@ function ReceiptModal({ existing, onClose, onSaved }) {
               set({
                 orderId: e.target.value,
                 colorCode: form.colorCode || o?.colorCode || '',
+                // Every fabric issue belongs to one order: rows naming the old
+                // order's issues cannot stay, and the new order refills them.
+                ...(fabricPosted || e.target.value === form.orderId ? {} : { rolls: [blankRoll()] }),
               });
             }}
             options={orderOptions}
@@ -793,26 +910,19 @@ function ReceiptModal({ existing, onClose, onSaved }) {
           />
         </Field>
 
-        {perBag ? (
-          <Field
-            label="Handles received"
-            hint={`${perBag.handlesPerBag} per bag from the style's panel list, so ` +
-              `${fmtNum(Number(form.pcsReceived || 0) * perBag.panelsPerBag)} panels in all.`}
-          >
-            <TextInput value={fmtNum(derivedHandles)} readOnly disabled />
-          </Field>
-        ) : (
-          <Field label="Handles received" hint="The style has no panel list, so count the handles.">
-            <TextInput
-              type="number"
-              min="0"
-              step="1"
-              value={form.handlesReceived}
-              onChange={(e) => set({ handlesReceived: e.target.value })}
-              placeholder="0"
-            />
-          </Field>
-        )}
+        <Field
+          label="Handles received"
+          hint={perBag ? `${fmtNum(Number(form.pcsReceived || 0) * perBag.panelsPerBag)} panels` : undefined}
+        >
+          <TextInput
+            type="number"
+            min="0"
+            step="1"
+            value={form.handlesReceived}
+            onChange={(e) => set({ handlesReceived: e.target.value })}
+            placeholder="0"
+          />
+        </Field>
 
         <CollapsibleField className="span-2">
           <Field label="Remarks">
@@ -831,6 +941,10 @@ function ReceiptModal({ existing, onClose, onSaved }) {
           This receipt&apos;s fabric has already been taken off the cutting floor in the stock
           ledger, so it cannot be changed here. The piece counts above can still be corrected.
         </Alert>
+      ) : !editing && openIssueIds && openIssueIds.size === 0 && !fabric.entered.length ? (
+        // Everything issued to cutting for this order is on earlier receipts:
+        // there is no cloth left to receive, only pieces.
+        <Alert kind="info">All fabric issued to cutting for this order has already been received.</Alert>
       ) : (
         <>
           <p className="hint" style={{ marginTop: 0 }}>
@@ -844,7 +958,15 @@ function ReceiptModal({ existing, onClose, onSaved }) {
                   <th>#</th>
                   <th>Fabric issue / roll</th>
                   {FABRIC_FIELDS.map(([k, label, hint]) => (
-                    <th key={k} className="num" title={hint}>{label}</th>
+                    <Fragment key={k}>
+                      {k === 'consumedQty' && <th className="num" title="Pieces cut from this roll.">Pieces cut</th>}
+                      <th
+                        className="num"
+                        title={k === 'consumedQty' && perPc ? `Pieces cut x ${fmtNum(perPc, { decimals: 4 })} ${perPcUom} per piece` : hint}
+                      >
+                        {label}
+                      </th>
+                    </Fragment>
                   ))}
                   <th className="num">Balance</th>
                 </tr>
@@ -857,7 +979,7 @@ function ReceiptModal({ existing, onClose, onSaved }) {
                     form.rolls.filter((o) => o.key !== r.key && o.fabricIssueId).map((o) => o.fabricIssueId),
                   );
                   return (
-                    <tr key={r.key} className={r.check.entered && !r.check.ok ? 'row-bad' : ''}>
+                    <tr key={r.key} className={r.check.started && !r.check.ok ? 'row-bad' : ''}>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {i + 1}
                         {form.rolls.length > 1 && (
@@ -867,21 +989,27 @@ function ReceiptModal({ existing, onClose, onSaved }) {
                           </button>
                         )}
                       </td>
-                      <td style={{ minWidth: 220 }}>
+                      <td style={{ minWidth: 260 }}>
                         <RecordSelect
                           aria-label="Fabric issue"
                           value={r.fabricIssueId}
                           onChange={(e) => {
-                            // Pre-filled with what the issue put on the floor, when
-                            // nothing is typed yet. The parts of it - consumed,
-                            // wastage - are the cutter's to state.
+                            // Received IS the fabric issued, and is not typed. The
+                            // parts of it - consumed, wastage - are the cutter's to state.
                             const fi = fabricIssues.find((x) => x.id === e.target.value);
                             setRoll(r.key, {
                               fabricIssueId: e.target.value,
-                              ...(r.issuedQty === '' && fi ? { issuedQty: String(Number(fi.fabricQtyIssued)) } : {}),
+                              issuedQty: fi ? String(Number(fi.fabricQtyIssued)) : '',
                             });
                           }}
-                          options={fabricIssues.filter((x) => !taken.has(x.id))}
+                          options={fabricIssues.filter(
+                            (x) =>
+                              x.id === r.fabricIssueId ||
+                              (!taken.has(x.id) &&
+                                (!openIssueIds || openIssueIds.has(x.id)) &&
+                                // Handed to this master - or to nobody named, on older issues.
+                                (!x.issuedToName || handedToMaster(x))),
+                          )}
                           disabled={!form.orderId}
                           placeholder={
                             !form.orderId
@@ -896,18 +1024,41 @@ function ReceiptModal({ existing, onClose, onSaved }) {
                           }
                         />
                       </td>
-                      {FABRIC_FIELDS.map(([k, label]) => (
-                        <td key={k} className="num" style={{ minWidth: 90 }}>
-                          <TextInput
-                            type="number"
-                            min="0"
-                            step="0.0001"
-                            aria-label={`${label}, roll ${i + 1}`}
-                            value={r[k]}
-                            onChange={(e) => setRoll(r.key, { [k]: e.target.value })}
-                          />
-                        </td>
-                      ))}
+                      {FABRIC_FIELDS.map(([k, label]) => {
+                        // Received is the fabric issue's quantity once one is
+                        // chosen; consumed is the pieces cut at the style's average.
+                        const locked =
+                          (k === 'issuedQty' && Boolean(r.fabricIssueId)) ||
+                          (k === 'consumedQty' && derivesConsumed(r));
+                        return (
+                          <Fragment key={k}>
+                            {k === 'consumedQty' && (
+                              <td className="num" style={{ minWidth: 90 }}>
+                                <TextInput
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  aria-label={`Pieces cut, roll ${i + 1}`}
+                                  value={r.pcsCut}
+                                  onChange={(e) => setRoll(r.key, { pcsCut: e.target.value })}
+                                />
+                              </td>
+                            )}
+                            <td className="num" style={{ minWidth: 90 }}>
+                              <TextInput
+                                type="number"
+                                min="0"
+                                step="0.0001"
+                                aria-label={`${label}, roll ${i + 1}`}
+                                value={r[k]}
+                                readOnly={locked}
+                                disabled={locked}
+                                onChange={(e) => setRoll(r.key, { [k]: e.target.value })}
+                              />
+                            </td>
+                          </Fragment>
+                        );
+                      })}
                       <td className="num nowrap">
                         {/* Four places, as the inputs take: at two, a 0.001 gap
                             read "0" on a roll that still would not save. */}
@@ -921,12 +1072,28 @@ function ReceiptModal({ existing, onClose, onSaved }) {
                   );
                 })}
               </tbody>
+              {fabric.totals && (
+                <tfoot>
+                  <tr>
+                    <td colSpan={2}>
+                      <strong>{fabric.entered.length} rolls</strong> <span className="faint">{fabric.totals.uom}</span>
+                    </td>
+                    {FABRIC_FIELDS.map(([k]) => (
+                      <Fragment key={k}>
+                        {k === 'consumedQty' && <td className="num"><strong>{fmtNum(fabric.totals.pcsCut)}</strong></td>}
+                        <td className="num"><strong>{fmtNum(fabric.totals[k])}</strong></td>
+                      </Fragment>
+                    ))}
+                    <td />
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </TableWrap>
           <button type="button" className="btn" disabled={!form.orderId} onClick={addRoll}>
             Add another roll
           </button>
-          {fabric.entered.length > 0 && (() => {
+          {fabric.anyStarted && (() => {
             const bad = fabric.firstBad >= 0 ? fabric.rolls[fabric.firstBad] : null;
             const which = fabric.rolls.length > 1 ? `Roll ${fabric.firstBad + 1}` : 'The roll';
             return (
@@ -935,7 +1102,10 @@ function ReceiptModal({ existing, onClose, onSaved }) {
                   ? fabric.ok
                     ? `Reconciles: ${fmtNum(fabric.issued)} received from ` +
                       `${fabric.entered.length} roll${fabric.entered.length === 1 ? '' : 's'} is fully accounted for.`
-                    : 'Choose the fabric issue each roll came from.'
+                    : fabric.rolls.some((r) => r.check.entered && !r.check.started)
+                      ? `Roll ${fabric.rolls.findIndex((r) => r.check.entered && !r.check.started) + 1}: ` +
+                        'enter how its fabric was used.'
+                      : 'Choose the fabric issue each roll came from.'
                   : bad.check.issued <= 0
                     ? `${which}: enter the fabric received on the floor - the other figures are parts of it.`
                     : `${which} does not reconcile: ${fmtNum(Math.abs(bad.check.difference), { decimals: 4 })} ` +

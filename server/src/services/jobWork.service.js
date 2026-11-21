@@ -48,7 +48,7 @@ import { normaliseShade } from '../domain/shade.js';
 import { OPTIONS_LIMIT, searchFilter } from '../utils/http.js';
 import { assertValueInList } from './masterList.service.js';
 import { nextNumber, peekNumber } from './documentNumber.service.js';
-import { DEFAULT_LOCATION, postMovement } from './inventory.service.js';
+import { DEFAULT_LOCATION, postMovement, shadeFromList } from './inventory.service.js';
 import * as engine from './approvalEngine.js';
 import { assertNotSelfApproval } from '../domain/makerChecker.js';
 // C3 - the shrinkage master, and the two pure functions that judge a return.
@@ -1475,7 +1475,7 @@ export async function receive(id, input, actor) {
         ? { dyeLot: normaliseShade(input.dyeLot) ?? (reshaded ? null : returningRoll.dyeLot) }
         : {}),
       ...(input.shade !== undefined || reshaded
-        ? { shade: normaliseShade(input.shade) ?? (reshaded ? null : returningRoll.shade) }
+        ? { shade: (await shadeFromList(input.shade, { keep: returningRoll.shade })) ?? (reshaded ? null : returningRoll.shade) }
         : {}),
       ...(input.shade || input.dyeLot
         ? { shadeMarkedAt: new Date(), shadeMarkedByName: actor.fullName ?? null }

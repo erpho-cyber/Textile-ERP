@@ -48,6 +48,7 @@ import {
 } from '../../components/ui.jsx';
 import { fmtBomMaterial, fmtNum, fmtOrderStyle, fmtVendor, toDateInput, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
+import ItemMasterSelect, { lineFromItem, useMasterItems } from '../../components/ItemMasterSelect.jsx';
 
 /**
  * The client's mirror of the server schema.
@@ -72,7 +73,7 @@ const schema = z.object({
   item: z.string().min(1, 'Choose an item'),
   subCategory: z.string().optional(),
   accessoriesItem: z.string().optional(),
-  accessoryType: z.string().max(120, 'At most 120 characters').optional(),
+  count: z.string().optional(),
   size: z.string().max(500, 'At most 500 characters').optional(),
   uom: z.string().min(1, 'Choose a UOM'),
   orderQty: z.coerce.number().positive('Quantity must be greater than zero'),
@@ -130,7 +131,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
     item: purchaseOrder?.item ?? '',
     subCategory: purchaseOrder?.subCategory ?? '',
     accessoriesItem: purchaseOrder?.accessoriesItem ?? '',
-    accessoryType: purchaseOrder?.accessoryType ?? '',
+    count: purchaseOrder?.count ?? '',
     size: purchaseOrder?.size ?? '',
     uom: purchaseOrder?.uom ?? '',
     orderQty: purchaseOrder?.orderQty ?? '',
@@ -232,7 +233,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
         item: values.item,
         subCategory: values.subCategory || null,
         accessoriesItem: values.accessoriesItem || null,
-        accessoryType: values.accessoryType || null,
+        count: values.count || null,
         size: values.size?.trim() || null,
         uom: values.uom,
         orderQty: String(values.orderQty),
@@ -290,7 +291,6 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
       ['gsm', !accessory && !stationery],
       ['content', !accessory && !stationery],
       ['accessoriesItem', accessory],
-      ['accessoryType', accessory],
     ]) {
       if (!keep && form.getValues(field)) {
         form.setValue(field, '', { shouldDirty: true });
@@ -315,16 +315,19 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
   }, [isStationery, form]);
 
   /*
-   * A variety belongs to one accessories item: a button variety means nothing
-   * on a zipper. Cleared when the item CHANGES, not on the first render, so a
-   * PO opened for edit keeps what it was saved with.
+   * THE ITEM COMES FROM THE ITEM MASTER.
+   *
+   * Picking one sets every column that says what is bought. The marker the
+   * effect above compares against is moved first, so it reads the new
+   * stationery article as chosen, not as a change to clear.
    */
-  const lastAccessory = useRef(accessoriesItem);
-  useEffect(() => {
-    if (lastAccessory.current === accessoriesItem) return;
-    lastAccessory.current = accessoriesItem;
-    if (form.getValues('accessoryType')) form.setValue('accessoryType', '', { shouldDirty: true });
-  }, [accessoriesItem, form]);
+  const masterItems = useMasterItems();
+  function pickItem(i) {
+    lastStationery.current = i.itemCategory === 'Stationery';
+    for (const [k, v] of Object.entries(lineFromItem(i, { hsnCode: form.getValues('hsnCode') }))) {
+      form.setValue(k, v ?? '', { shouldDirty: true, shouldValidate: k === 'item' || k === 'uom' });
+    }
+  }
 
   /*
    * WHAT THE QUOTATION ALREADY SAYS IS NOT RETYPED.
@@ -333,9 +336,9 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
    * quantity and the rate from it. Only on a CHANGE, so a PO opened for edit
    * keeps what it was saved with.
    *
-   * The two refs above are moved to the quotation's values first: their
-   * effects clear the sub category and the variety when the item kind changes,
-   * which would otherwise wipe what was just filled in.
+   * The ref above is moved to the quotation's value first: its effect clears
+   * the sub category when the item kind changes, which would otherwise wipe
+   * what was just filled in.
    */
   const quotationId = form.watch('quotationId');
   const lastQuotation = useRef(quotationId);
@@ -345,13 +348,11 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
     const q = quotationOptions.find((o) => o.id === quotationId);
     if (!q) return;
     lastStationery.current = q.item === 'Stationery';
-    lastAccessory.current = q.accessoriesItem ?? '';
     const opts = { shouldDirty: true, shouldValidate: true };
     form.setValue('vendorId', q.vendor?.id ?? '', opts);
     form.setValue('item', q.item ?? '', opts);
     form.setValue('subCategory', q.subCategory ?? '', opts);
     form.setValue('accessoriesItem', q.accessoriesItem ?? '', opts);
-    form.setValue('accessoryType', q.accessoryType ?? '', opts);
     form.setValue('uom', q.uom ?? '', opts);
     form.setValue('orderQty', q.qty ?? '', opts);
     form.setValue('rate', q.rateQuoted ?? '', opts);
@@ -436,15 +437,13 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
     setBomPick(value);
     const m = materials[Number(value)];
     if (value === '' || !m) return;
-    // As for the quotation: move the refs first so their effects do not wipe
-    // the variety and sub category just filled in.
+    // As for the quotation: move the ref first so its effect does not wipe
+    // the sub category just filled in.
     lastStationery.current = false;
-    lastAccessory.current = m.accessoriesItem ?? '';
     const opts = { shouldDirty: true, shouldValidate: true };
     form.setValue('item', m.itemCategory, opts);
     form.setValue('subCategory', m.subCategory ?? '', opts);
     form.setValue('accessoriesItem', m.accessoriesItem ?? '', opts);
-    form.setValue('accessoryType', m.accessoryType ?? '', opts);
     form.setValue('uom', m.uom, opts);
     form.setValue('orderQty', m.qty, opts);
     for (const f of ['colorCode', 'gsm', 'content', 'hsnCode']) {
@@ -478,8 +477,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
     >
       {!isNew && purchaseOrder.decided && (
         <Alert kind="warning">
-          This PO was already {purchaseOrder.approvalStatus.toLowerCase()}. Reopen it before
-          changing it, or raise a fresh one.
+          Already {purchaseOrder.approvalStatus.toLowerCase()}. Reopen it to make changes.
         </Alert>
       )}
 
@@ -501,7 +499,11 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
             placeholder="No order reference"
           />
 
-          <RHFMasterSelect form={form} name="item" label="Item" listCode="ItemCategory" required />
+          {/* What is bought is an Item Master item; it fills the columns below,
+              which are shown but not chosen separately. */}
+          <Field label="Item (Item Master)" htmlFor="masterItem" required error={form.formState.errors.item?.message}>
+            <ItemMasterSelect id="masterItem" items={masterItems} line={form.watch()} onPick={pickItem} />
+          </Field>
           {/*
             The two halves of "what is it", and only one of them applies.
             Sub Category is a fabric weight; Accessories Item is a piece of
@@ -514,6 +516,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
               error={form.formState.errors.subCategory?.message}
               hint="Not listed? + New adds it.">
               <StationerySelect
+                disabled
                 id="subCategory"
                 value={form.watch('subCategory') ?? ''}
                 currentValue={form.watch('subCategory')}
@@ -527,7 +530,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
               name="subCategory"
               label="Sub Category"
               listCode="FabricSubCat"
-              hint="Fabric detail, e.g. 10 oz."
+              disabled
             />
           )}
           {isAccessory && (
@@ -536,6 +539,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
               name="accessoriesItem"
               label="Accessories Item"
               listCode="AccessoriesItem"
+              disabled
             />
           )}
 
@@ -608,19 +612,7 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
               />
             </Field>
           )}
-          {isAccessory && (
-            <RHFMasterSelect
-              form={form}
-              name="accessoryType"
-              label="Variety"
-              listCode="AccessoryVariety"
-              filter={(v) => !v.attributes?.item || v.attributes.item === accessoriesItem}
-              disabled={!accessoriesItem}
-              placeholder={accessoriesItem ? 'Select variety…' : 'Choose the item first'}
-              hint="Which one - e.g. for a Button: 4-hole horn 18L. Add new ones in Dropdown Lists."
-            />
-          )}
-          <RHFMasterSelect form={form} name="uom" label="UOM" listCode="UOM" required />
+          <RHFMasterSelect form={form} name="uom" label="UOM" listCode="UOM" required disabled />
           {/* The BOM average is what bounds this box, so it is quoted on it. */}
           <RHFQty
             form={form}
@@ -653,9 +645,9 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
           {/* Fabric cannot be approved without these, so they are not folded. */}
           {isFabric && (
             <>
-              <RHFMasterSelect form={form} name="gsm" label="GSM" listCode="GSM" required />
-              <RHFMasterSelect form={form} name="content" label="Content" listCode="FabricContent" required />
-              <RHFMasterSelect form={form} name="colorCode" label="Color code" listCode="ColorCode" required />
+              <RHFMasterSelect form={form} name="gsm" label="GSM" listCode="GSM" required disabled />
+              <RHFMasterSelect form={form} name="content" label="Content" listCode="FabricContent" required disabled />
+              <RHFMasterSelect form={form} name="colorCode" label="Color code" listCode="ColorCode" required disabled />
             </>
           )}
         </FieldGroup>
@@ -666,11 +658,11 @@ export default function PurchaseOrderForm({ purchaseOrder, onSaved, onCancel, on
           {/* GSM and Content describe cloth. A zip or a pen has neither. */}
           {!isAccessory && !isStationery && !isFabric && (
             <>
-              <RHFMasterSelect form={form} name="gsm" label="GSM" listCode="GSM" />
-              <RHFMasterSelect form={form} name="content" label="Content" listCode="FabricContent" />
+              <RHFMasterSelect form={form} name="gsm" label="GSM" listCode="GSM" disabled />
+              <RHFMasterSelect form={form} name="content" label="Content" listCode="FabricContent" disabled />
             </>
           )}
-          {!isFabric && <RHFMasterSelect form={form} name="colorCode" label="Color code" listCode="ColorCode" />}
+          {!isFabric && <RHFMasterSelect form={form} name="colorCode" label="Color code" listCode="ColorCode" disabled />}
         </CollapsibleSection>
 
         {/* Filled from the vendor when one is chosen, editable either way.

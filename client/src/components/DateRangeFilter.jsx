@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { TextInput } from './ui.jsx';
 import { todayInput } from '../utils/format.js';
 
@@ -9,19 +9,26 @@ const addDays = (iso, n) => {
   return d.toISOString().slice(0, 10);
 };
 
-/** The quick ranges, each ending today except Yesterday. */
+const monthStart = (iso) => `${iso.slice(0, 7)}-01`;
+
+/** The named periods, in the order a period dropdown lists them. */
 function presets(today = todayInput()) {
+  const thisMonth = monthStart(today);
+  const lastMonthEnd = addDays(thisMonth, -1);
   return [
+    { key: 'all', label: 'All dates', range: ['', ''] },
     { key: 'today', label: 'Today', range: [today, today] },
     { key: 'yesterday', label: 'Yesterday', range: [addDays(today, -1), addDays(today, -1)] },
-    { key: '7', label: '7 days', range: [addDays(today, -6), today] },
-    { key: '30', label: '30 days', range: [addDays(today, -29), today] },
+    { key: '7', label: 'Last 7 days', range: [addDays(today, -6), today] },
+    { key: '30', label: 'Last 30 days', range: [addDays(today, -29), today] },
+    { key: 'month', label: 'This month', range: [thisMonth, today] },
+    { key: 'lastMonth', label: 'Last month', range: [monthStart(lastMonthEnd), lastMonthEnd] },
   ];
 }
 
 /**
- * Inclusive date range for dated registers: one label, the quick ranges beside
- * it, and the two dates under it.
+ * Inclusive date range for dated registers, as one filter chip: a period
+ * dropdown, with the two dates beside it only when the period is custom.
  */
 export default function DateRangeFilter({
   filters,
@@ -35,34 +42,41 @@ export default function DateRangeFilter({
   const id = useId();
   const from = filters[fromKey] ?? '';
   const to = filters[toKey] ?? '';
+  const [customOpen, setCustomOpen] = useState(false);
+
+  const list = presets();
+  const matched = list.find((p) => p.range[0] === from && p.range[1] === to);
+  const mode = customOpen || !matched ? 'custom' : matched.key;
+
+  const pick = (key) => {
+    if (key === 'custom') {
+      setCustomOpen(true);
+      return;
+    }
+    const p = list.find((x) => x.key === key);
+    setCustomOpen(false);
+    setFilter(fromKey, p.range[0]);
+    setFilter(toKey, p.range[1]);
+  };
 
   return (
-    <div className="field date-range">
-      <div className="date-range-head">
-        <label htmlFor={id}>{label}</label>
-        <span className="date-range-quick">
-          {presets().map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              className={p.range[0] === from && p.range[1] === to ? 'is-active' : ''}
-              onClick={() => {
-                setFilter(fromKey, p.range[0]);
-                setFilter(toKey, p.range[1]);
-              }}
-            >
-              {p.label}
-            </button>
-          ))}
+    <div className={`field date-range ${mode === 'custom' ? 'is-custom' : ''}`}>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={mode} onChange={(e) => pick(e.target.value)}>
+        {list.map((p) => (
+          <option key={p.key} value={p.key}>{p.label}</option>
+        ))}
+        <option value="custom">Custom range</option>
+      </select>
+      {mode === 'custom' && (
+        <span className="date-range-inputs">
+          <TextInput type="date" aria-label={fromLabel} value={from} max={to || undefined}
+            onChange={(e) => setFilter(fromKey, e.target.value)} />
+          <span aria-hidden="true">–</span>
+          <TextInput type="date" aria-label={toLabel} value={to} min={from || undefined}
+            onChange={(e) => setFilter(toKey, e.target.value)} />
         </span>
-      </div>
-      <div className="date-range-inputs">
-        <TextInput id={id} type="date" aria-label={fromLabel} value={from} max={to || undefined}
-          onChange={(e) => setFilter(fromKey, e.target.value)} />
-        <span aria-hidden="true">to</span>
-        <TextInput type="date" aria-label={toLabel} value={to} min={from || undefined}
-          onChange={(e) => setFilter(toKey, e.target.value)} />
-      </div>
+      )}
     </div>
   );
 }

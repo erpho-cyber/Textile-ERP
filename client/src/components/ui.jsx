@@ -88,6 +88,29 @@ export function StatusBadge({ status }) {
     // A dispatch (PENDING above).
     DISPATCHED: 'badge-info',
     DELIVERED: 'badge-approved',
+    // The inventory reports. The normal state is neutral, so the
+    // exceptions are what catches the eye.
+    IN_STOCK: 'badge-inactive',
+    BELOW_REORDER: 'badge-pending',
+    SHORT_FOR_ORDERS: 'badge-pending',
+    OUT_OF_STOCK: 'badge-rejected',
+    NOT_MOVING: 'badge-pending',
+    INWARD: 'badge-info',
+    OUTWARD: 'badge-inactive',
+    PACKED: 'badge-pending',
+    AWAITING_DISPATCH: 'badge-pending',
+    IN_TRANSIT: 'badge-info',
+    OVERDUE: 'badge-rejected',
+    DELIVERED_LATE: 'badge-rejected',
+    ON_TRACK: 'badge-inactive',
+    DELAYED: 'badge-rejected',
+    ON_TIME: 'badge-approved',
+    LATE: 'badge-rejected',
+    OVER_ALLOWANCE: 'badge-rejected',
+    UNALLOCATED: 'badge-inactive',
+    PARTIALLY_ALLOCATED: 'badge-pending',
+    ALLOCATED: 'badge-info',
+    LOADED: 'badge-info',
   };
   const label = String(status ?? '').replace(/_/g, ' ');
   return <span className={`badge ${map[status] ?? 'badge-inactive'}`}>{label || '-'}</span>;
@@ -313,8 +336,8 @@ export const MasterSelect = forwardRef(function MasterSelect(
   ref,
 ) {
   const { values: all, loading, error: loadError } = useMasterList(listCode);
-  // `filter` narrows one list by another choice on the form - the varieties of
-  // the accessories item picked beside it. See VarietySelect.
+  // `filter` narrows the list for one form - Stationery is not offered on a
+  // style BOM, say.
   const values = filter ? all.filter(filter) : all;
 
   // A record may hold a value that has since been deactivated. Keep showing it
@@ -333,33 +356,6 @@ export const MasterSelect = forwardRef(function MasterSelect(
       placeholder={loadError ? 'List unavailable' : placeholder}
       includeBlank={includeBlank}
       emptyLabel={loadError ? 'List unavailable' : 'No match'}
-      {...props}
-    />
-  );
-});
-
-/**
- * The Variety of an accessory: only the varieties of the item chosen beside it.
- *
- * Each AccessoryVariety value names its item in `attributes.item`, so picking
- * Button offers "4-hole horn 18L" and never "#5 metal 20cm". A value tagged
- * with no item fits every item. Until an item is chosen there is nothing to
- * offer, and the box says so rather than showing an empty list.
- *
- * The same component on every screen - Style BOM, quotation, PO - so a
- * variety reads identically wherever it is chosen and lands on one stock item.
- */
-export const VarietySelect = forwardRef(function VarietySelect(
-  { accessoriesItem, placeholder, disabled, ...props },
-  ref,
-) {
-  return (
-    <MasterSelect
-      ref={ref}
-      listCode="AccessoryVariety"
-      filter={(v) => !v.attributes?.item || v.attributes.item === accessoriesItem}
-      placeholder={accessoriesItem ? (placeholder ?? 'Select variety…') : 'Choose the item first'}
-      disabled={!accessoriesItem || disabled}
       {...props}
     />
   );
@@ -970,7 +966,8 @@ export function Pagination({ meta, page, pageSize, onPage, onPageSize }) {
             onChange={(e) => onPageSize(Number(e.target.value))}
             style={{ width: 'auto' }}
           >
-            {[10, 25, 50, 100].map((n) => (
+            {/* 20 is the default everywhere; a size already in a link stays offered. */}
+            {[...new Set([20, 50, 100, pageSize])].sort((a, b) => a - b).map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>

@@ -5,6 +5,12 @@
  *   external-qc-by-reason   every faulty piece by box and reason, and where it went
  *   checker-report          the Checker Report: faulty pieces External QC traced
  *                           to each checker code (the number on the bag)
+ *   external-qc-inspection-defects
+ *                           the agency's inspection report (the 26 defects of
+ *                           L_InspDefect26) ranked, by Critical / Major / Minor
+ *   external-qc-by-unit     the stitching units side by side: offered, the
+ *                           three shares, pieces per inspection
+ *   external-qc-weekly      approved / alteration / rejected % week by week
  *   alteration-pending      the Alteration Unit's open bags, with their age
  *   alteration-summary      per order and style: received, altered, not
  *                           repairable, pending, oldest pending
@@ -30,7 +36,10 @@ function between(field, from, to) {
 const qcWhere = (q) => ({
   ...notDeleted,
   ...(q.orderId ? { orderId: q.orderId } : {}),
+  ...(q.styleId ? { styleId: q.styleId } : {}),
   ...(q.vendorId ? { agencyId: q.vendorId } : {}),
+  // The report screen's Unit filter (L_StitchingUnit).
+  ...(q.firmName ? { stitchingUnit: q.firmName } : {}),
   ...between('entryDate', q.dateFrom, q.dateTo),
 });
 
@@ -76,11 +85,21 @@ const BOX_COLUMNS = [
   col('pcsToAlterationUnit', 'To Alteration Unit', 'qty'),
 ];
 
+/** The whole filter's figures - what the headline tiles read. */
 async function qcTotals(q) {
-  const t = await prisma.externalQcEntry.aggregate({ where: qcWhere(q), _sum: BOX_SUMS });
+  const t = await prisma.externalQcEntry.aggregate({ where: qcWhere(q), _sum: BOX_SUMS, _count: { _all: true } });
   const b = boxes(t._sum);
-  return { offered: b.pcsOffered, approvedPct: b.approvedPct, alterationPct: b.alterationPct, rejectedPct: b.rejectedPct };
+  return {
+    inspections: String(t._count._all),
+    offered: b.pcsOffered,
+    approvedPct: b.approvedPct,
+    alterationPct: b.alterationPct,
+    rejectedPct: b.rejectedPct,
+  };
 }
+
+/** A share as a number to sort on; nothing offered sorts last. */
+const rank = (part, offered) => shareOf(part, offered) ?? D(-1);
 
 async function qcByOrder(q) {
   const groups = await prisma.externalQcEntry.groupBy({
@@ -92,8 +111,11 @@ async function qcByOrder(q) {
     _max: { entryDate: true },
   });
   const n = await names(groups.map((g) => g.orderId), groups.map((g) => g.styleId));
+  // Worst first: the highest rejected share, then the highest alteration share.
   const rows = groups
     .map((g) => ({
+      _rej: rank(g._sum.pcsRejected, g._sum.pcsOffered),
+      _alt: rank(g._sum.pcsAlteration, g._sum.pcsOffered),
       orderNo: n.order.get(g.orderId)?.orderNo ?? '-',
       buyerName: n.order.get(g.orderId)?.buyer?.buyerName ?? '-',
       styleNo: n.style.get(g.styleId) ?? '-',
@@ -102,8 +124,15 @@ async function qcByOrder(q) {
       lastDate: g._max.entryDate,
       ...boxes(g._sum),
     }))
-    .sort((a, b) => a.orderNo.localeCompare(b.orderNo) || a.styleNo.localeCompare(b.styleNo))
-    .slice(0, q.limit);
+    .sort(
+      (a, b) =>
+        b._rej.comparedTo(a._rej) ||
+        b._alt.comparedTo(a._alt) ||
+        a.orderNo.localeCompare(b.orderNo) ||
+        a.styleNo.localeCompare(b.styleNo),
+    )
+    .slice(0, q.limit)
+    .map(({ _rej, _alt, ...r }) => r);
   return { rows, totals: await qcTotals(q) };
 }
 
@@ -144,9 +173,16 @@ async function qcByReason(q) {
       goesTo: r.key === IRON ? 'Ironing (Re-iron)' : 'Alteration Unit',
     };
   });
+  const top = rows.reduce((best, r) => (D(r.pcsTotal).greaterThan(D(best?.pcsTotal)) ? r : best), null);
   return {
     rows,
-    totals: { offered: s(offered), faulty: s(faulty), faultyPct: pctText(shareOf(faulty, offered)) },
+    totals: {
+      inspections: String(entries.length),
+      offered: s(offered),
+      faulty: s(faulty),
+      faultyPct: pctText(shareOf(faulty, offered)),
+      topReason: top ? `${top.reason} (${top.pctOfFaulty})` : '-',
+    },
   };
 }
 
@@ -202,10 +238,288 @@ async function checkerReport(q) {
   return {
     rows,
     totals: {
+      checkers: String(by.size),
       traced: s(traced),
+      tracedPct: pctText(shareOf(traced, allFaulty)),
       allFaulty: s(allFaulty),
       untraced: s(allFaulty.minus(traced)),
     },
+  };
+}
+
+// ===========================================================================
+//  THE INSPECTION REPORT, BY DEFECT
+// ===========================================================================
+
+export const SEVERITIES = [
+  { code: 'CRITICAL', key: 'critical', label: 'Critical' },
+  { code: 'MAJOR', key: 'major', label: 'Major' },
+  { code: 'MINOR', key: 'minor', label: 'Minor' },
+];
+
+/**
+ * The defects of the agency's inspection reports, most found first. The
+ * pieces inspected are the pieces offered on the entries that carry a
+ * report - an entry with no grid keyed found nothing, it was not looked at.
+ * With a severity chosen, only that column is counted and ranked.
+ */
+async function qcDefects(q) {
+  const sev = SEVERITIES.find((x) => x.code === q.severity)?.key ?? null;
+  const count = (l) => (sev ? l[sev] : l.critical + l.major + l.minor);
+  const entries = await prisma.externalQcEntry.findMany({
+    where: qcWhere(q),
+    select: {
+      id: true,
+      entryDate: true,
+      orderId: true,
+      pcsOffered: true,
+      inspectionLines: { select: { particular: true, critical: true, major: true, minor: true } },
+    },
+  });
+  const reported = entries.filter((e) => e.inspectionLines.length);
+  const inspected = reported.reduce((a, e) => a.plus(D(e.pcsOffered)), D(0));
+
+  const by = new Map();
+  const sums = { critical: 0, major: 0, minor: 0 };
+  for (const e of reported) {
+    for (const l of e.inspectionLines) {
+      for (const x of SEVERITIES) sums[x.key] += l[x.key];
+      if (!count(l)) continue;
+      const g = by.get(l.particular)
+        ?? { particular: l.particular, critical: 0, major: 0, minor: 0, entries: new Set(), orders: new Set(), first: null, last: null };
+      for (const x of SEVERITIES) g[x.key] += l[x.key];
+      g.entries.add(e.id);
+      g.orders.add(e.orderId);
+      if (!g.first || e.entryDate < g.first) g.first = e.entryDate;
+      if (!g.last || e.entryDate > g.last) g.last = e.entryDate;
+      by.set(l.particular, g);
+    }
+  }
+  const all = sev ? sums[sev] : sums.critical + sums.major + sums.minor;
+  const ranked = [...by.values()]
+    .map((g) => ({ ...g, n: count(g) }))
+    .sort((a, b) => b.n - a.n || b.critical - a.critical || b.major - a.major || a.particular.localeCompare(b.particular));
+
+  const rows = ranked.slice(0, q.limit).map((g, i) => ({
+    rank: String(i + 1),
+    particular: g.particular,
+    critical: String(g.critical),
+    major: String(g.major),
+    minor: String(g.minor),
+    total: String(g.critical + g.major + g.minor),
+    pctOfDefects: pctText(shareOf(g.n, all)),
+    defectRatio: pctText(shareOf(g.n, inspected)),
+    inspections: String(g.entries.size),
+    orders: String(g.orders.size),
+    firstDate: g.first,
+    lastDate: g.last,
+  }));
+
+  const top = ranked[0];
+  return {
+    rows,
+    totals: {
+      reports: `${reported.length} of ${entries.length}`,
+      inspected: s(inspected),
+      defects: String(all),
+      defectRatio: pctText(shareOf(all, inspected)),
+      critical: String(sums.critical),
+      major: String(sums.major),
+      minor: String(sums.minor),
+      topDefect: top ? `${top.particular} (${pctText(shareOf(top.n, all))})` : '-',
+    },
+    charts: ranked.length
+      ? [{
+        key: 'defects',
+        title: sev ? `${SEVERITIES.find((x) => x.key === sev).label} defects` : 'Defects found',
+        note: `${all} across ${ranked.length} defect${ranked.length === 1 ? '' : 's'}`,
+        unit: 'pcs',
+        bars: ranked.slice(0, 10).map((g) => ({
+          label: g.particular,
+          value: String(g.n),
+          display: String(g.n),
+          sub: `${g.critical} critical, ${g.major} major, ${g.minor} minor`,
+        })),
+      }]
+      : [],
+  };
+}
+
+// ===========================================================================
+//  THE STITCHING UNITS, SIDE BY SIDE
+// ===========================================================================
+
+export const NOT_RECORDED = 'Not recorded';
+
+/** A difference of two shares in percentage points: "+2.4 pts", "-0.8 pts". */
+export function ptsText(share, base) {
+  if (share == null || base == null) return '-';
+  const d = D(share).minus(D(base)).mul(100).toDecimalPlaces(1);
+  return `${d.greaterThan(0) ? '+' : ''}${d.toFixed(1)} pts`;
+}
+
+/** Sums the box figures of a set of entries. */
+function addBoxes(into, e) {
+  for (const k of Object.keys(BOX_SUMS)) into[k] = D(into[k]).plus(D(e[k]));
+  return into;
+}
+
+/**
+ * External QC per stitching unit - the unit whose pieces were offered. Worst
+ * first. Entries keyed before the unit was asked for sit in one "Not
+ * recorded" row at the foot, and are left out of the charts.
+ */
+async function qcByUnit(q) {
+  const entries = await prisma.externalQcEntry.findMany({
+    where: qcWhere(q),
+    select: { stitchingUnit: true, orderId: true, entryDate: true, ...BOX_SUMS },
+  });
+  const all = entries.reduce(addBoxes, {});
+  const allApproved = shareOf(all.pcsApproved, all.pcsOffered);
+
+  const by = new Map();
+  for (const e of entries) {
+    const unit = e.stitchingUnit ?? NOT_RECORDED;
+    const g = by.get(unit) ?? { unit, n: 0, orders: new Set(), sum: {}, first: null, last: null };
+    g.n += 1;
+    g.orders.add(e.orderId);
+    if (!g.first || e.entryDate < g.first) g.first = e.entryDate;
+    if (!g.last || e.entryDate > g.last) g.last = e.entryDate;
+    addBoxes(g.sum, e);
+    by.set(unit, g);
+  }
+  const groups = [...by.values()].sort(
+    (a, b) =>
+      (a.unit === NOT_RECORDED) - (b.unit === NOT_RECORDED) ||
+      rank(b.sum.pcsRejected, b.sum.pcsOffered).comparedTo(rank(a.sum.pcsRejected, a.sum.pcsOffered)) ||
+      rank(b.sum.pcsAlteration, b.sum.pcsOffered).comparedTo(rank(a.sum.pcsAlteration, a.sum.pcsOffered)) ||
+      a.unit.localeCompare(b.unit),
+  );
+
+  const rows = groups.slice(0, q.limit).map((g) => ({
+    unit: g.unit,
+    inspections: String(g.n),
+    orders: String(g.orders.size),
+    firstDate: g.first,
+    lastDate: g.last,
+    avgPcs: D(g.sum.pcsOffered).div(g.n).toDecimalPlaces(1).toString(),
+    ...boxes(g.sum),
+    approvedVsAll: ptsText(shareOf(g.sum.pcsApproved, g.sum.pcsOffered), allApproved),
+  }));
+
+  const recorded = groups.filter((g) => g.unit !== NOT_RECORDED);
+  const bar = (field) => (g) => {
+    const share = shareOf(g.sum[field], g.sum.pcsOffered) ?? D(0);
+    return {
+      label: g.unit,
+      value: share.mul(100).toDecimalPlaces(1).toString(),
+      display: pctText(share),
+      sub: `of ${s(g.sum.pcsOffered)} offered, ${g.n} inspection${g.n === 1 ? '' : 's'}`,
+    };
+  };
+  const byShare = (field) => [...recorded].sort(
+    (a, b) => rank(b.sum[field], b.sum.pcsOffered).comparedTo(rank(a.sum[field], a.sum.pcsOffered)) || a.unit.localeCompare(b.unit),
+  );
+
+  return {
+    rows,
+    totals: {
+      units: String(recorded.length),
+      inspections: String(entries.length),
+      offered: s(all.pcsOffered),
+      approvedPct: pctText(allApproved),
+      rejectedPct: pctText(shareOf(all.pcsRejected, all.pcsOffered)),
+      notRecorded: s(by.get(NOT_RECORDED)?.sum.pcsOffered ?? 0),
+    },
+    charts: recorded.length
+      ? [
+        { key: 'approved', title: 'Approved %', unit: '%', max: 100, bars: byShare('pcsApproved').map(bar('pcsApproved')) },
+        { key: 'rejected', title: 'Rejected %', unit: '%', bars: byShare('pcsRejected').map(bar('pcsRejected')) },
+      ]
+      : [],
+  };
+}
+
+// ===========================================================================
+//  WEEK BY WEEK
+// ===========================================================================
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * The Monday a date falls in. An entry date is a calendar day stored at UTC
+ * midnight, so the UTC weekday is the day's own.
+ */
+export function weekStartOf(date) {
+  const d = new Date(date);
+  const day = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  return new Date(day.getTime() - ((day.getUTCDay() + 6) % 7) * DAY);
+}
+
+/**
+ * The three shares week by week, newest first, and how the approved share
+ * moved on the week before it that had an inspection.
+ */
+async function qcWeekly(q) {
+  const entries = await prisma.externalQcEntry.findMany({
+    where: qcWhere(q),
+    select: { entryDate: true, ...BOX_SUMS },
+  });
+  const by = new Map();
+  for (const e of entries) {
+    const start = weekStartOf(e.entryDate);
+    const k = start.getTime();
+    const g = by.get(k) ?? { start, n: 0, sum: {} };
+    g.n += 1;
+    addBoxes(g.sum, e);
+    by.set(k, g);
+  }
+  const weeks = [...by.values()].sort((a, b) => a.start - b.start);
+  const share = (g, field) => shareOf(g.sum[field], g.sum.pcsOffered);
+
+  const rows = weeks
+    .map((g, i) => ({
+      weekStart: g.start,
+      weekEnd: new Date(g.start.getTime() + 6 * DAY),
+      inspections: String(g.n),
+      ...boxes(g.sum),
+      approvedChange: i ? ptsText(share(g, 'pcsApproved'), share(weeks[i - 1], 'pcsApproved')) : '-',
+      rejectedChange: i ? ptsText(share(g, 'pcsRejected'), share(weeks[i - 1], 'pcsRejected')) : '-',
+    }))
+    .reverse()
+    .slice(0, q.limit);
+
+  const all = entries.reduce(addBoxes, {});
+  const latest = weeks[weeks.length - 1];
+  const before = weeks[weeks.length - 2];
+  const shown = weeks.slice(-12);
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fmtDay = (d) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+
+  return {
+    rows,
+    totals: {
+      weeks: String(weeks.length),
+      approvedPct: pctText(shareOf(all.pcsApproved, all.pcsOffered)),
+      rejectedPct: pctText(shareOf(all.pcsRejected, all.pcsOffered)),
+      latestApprovedPct: latest ? pctText(share(latest, 'pcsApproved')) : '-',
+      latestChange: latest && before ? ptsText(share(latest, 'pcsApproved'), share(before, 'pcsApproved')) : '-',
+    },
+    charts: shown.length
+      ? [{
+        key: 'approved-by-week',
+        title: 'Approved % by week',
+        note: `${shown.length} week${shown.length === 1 ? '' : 's'}, oldest first`,
+        unit: '%',
+        max: 100,
+        bars: shown.map((g) => ({
+          label: `${fmtDay(g.start)} - ${fmtDay(new Date(g.start.getTime() + 6 * DAY))}`,
+          value: (share(g, 'pcsApproved') ?? D(0)).mul(100).toDecimalPlaces(1).toString(),
+          display: pctText(share(g, 'pcsApproved')),
+          sub: `${pctText(share(g, 'pcsAlteration'))} alteration, ${pctText(share(g, 'pcsRejected'))} rejected`,
+        })),
+      }]
+      : [],
   };
 }
 
@@ -246,11 +560,18 @@ export async function finishingPipeline(q) {
 export const FINISHING_REPORTS = {
   'external-qc-by-order': {
     title: 'External QC - by order',
-    description: 'Per order and style: pieces offered to the external agency and the share approved, sent for alteration and rejected, and where the faulty pieces went.',
+    description: 'Per order and style, worst first: pieces offered to the external agency and the share approved, sent for alteration and rejected, and where the faulty pieces went.',
     permission: 'EXTERNAL_QC.VIEW',
     excelRef: '— derived from External QC entries',
     category: 'PRODUCTION',
-    filters: ['orderId', 'vendorId', 'dateFrom', 'dateTo'],
+    filters: ['orderId', 'styleId', 'vendorId', 'firmName', 'dateFrom', 'dateTo'],
+    tiles: [
+      { key: 'inspections', label: 'Inspections' },
+      { key: 'offered', label: 'Offered' },
+      { key: 'approvedPct', label: 'Approved', format: 'text' },
+      { key: 'alterationPct', label: 'Alteration', format: 'text' },
+      { key: 'rejectedPct', label: 'Rejected', format: 'text' },
+    ],
     columns: [
       col('orderNo', 'Order No'),
       col('buyerName', 'Buyer'),
@@ -268,7 +589,13 @@ export const FINISHING_REPORTS = {
     permission: 'EXTERNAL_QC.VIEW',
     excelRef: '— derived from External QC entries',
     category: 'PRODUCTION',
-    filters: ['orderId', 'vendorId', 'dateFrom', 'dateTo'],
+    filters: ['orderId', 'styleId', 'vendorId', 'firmName', 'dateFrom', 'dateTo'],
+    tiles: [
+      { key: 'offered', label: 'Offered' },
+      { key: 'faulty', label: 'Faulty' },
+      { key: 'faultyPct', label: 'Faulty share', format: 'text' },
+      { key: 'topReason', label: 'Top reason', format: 'text' },
+    ],
     columns: [
       col('reason', 'Reason'),
       col('firstDate', 'First found', 'date'),
@@ -288,7 +615,14 @@ export const FINISHING_REPORTS = {
     permission: 'EXTERNAL_QC.VIEW',
     excelRef: '— derived from External QC checker codes',
     category: 'PRODUCTION',
-    filters: ['checkerCode', 'orderId', 'vendorId', 'dateFrom', 'dateTo'],
+    filters: ['checkerCode', 'orderId', 'styleId', 'vendorId', 'firmName', 'dateFrom', 'dateTo'],
+    tiles: [
+      { key: 'allFaulty', label: 'Faulty' },
+      { key: 'traced', label: 'Traced to a checker' },
+      { key: 'tracedPct', label: 'Traced share', format: 'text' },
+      { key: 'untraced', label: 'Not traced', alert: 'warn' },
+      { key: 'checkers', label: 'Checkers' },
+    ],
     columns: [
       col('checkerCode', 'Checker code'),
       col('checkerName', 'Checker'),
@@ -301,5 +635,89 @@ export const FINISHING_REPORTS = {
       col('shareOfAllFaulty', '% of all faulty'),
     ],
     run: checkerReport,
+  },
+  'external-qc-inspection-defects': {
+    title: 'External QC - inspection defects',
+    description: "The defects on the agency's inspection reports, most found first, by Critical, Major and Minor, with each defect's share of all defects and of the pieces inspected.",
+    permission: 'EXTERNAL_QC.VIEW',
+    excelRef: '— derived from External Secondary Checking (the inspection report)',
+    category: 'PRODUCTION',
+    filters: ['severity', 'orderId', 'styleId', 'vendorId', 'firmName', 'dateFrom', 'dateTo'],
+    tiles: [
+      { key: 'reports', label: 'Inspections with a report', format: 'text' },
+      { key: 'inspected', label: 'Pcs inspected' },
+      { key: 'defects', label: 'Defects' },
+      { key: 'defectRatio', label: 'Defect ratio', format: 'text' },
+      { key: 'critical', label: 'Critical', alert: 'bad' },
+      { key: 'major', label: 'Major' },
+      { key: 'minor', label: 'Minor' },
+      { key: 'topDefect', label: 'Top defect', format: 'text' },
+    ],
+    columns: [
+      col('rank', 'Rank'),
+      col('particular', 'Defect'),
+      col('critical', 'Critical', 'qty'),
+      col('major', 'Major', 'qty'),
+      col('minor', 'Minor', 'qty'),
+      col('total', 'Total', 'qty'),
+      col('pctOfDefects', '% of defects'),
+      col('defectRatio', '% of pcs inspected'),
+      col('inspections', 'Inspections found in'),
+      col('orders', 'Orders'),
+      col('firstDate', 'First found', 'date'),
+      col('lastDate', 'Last found', 'date'),
+    ],
+    run: qcDefects,
+  },
+  'external-qc-by-unit': {
+    title: 'External QC - by stitching unit',
+    description: 'The stitching units side by side: pieces offered to External QC, the share approved, sent for alteration and rejected, pieces per inspection, and each unit against all units.',
+    permission: 'EXTERNAL_QC.VIEW',
+    excelRef: '— derived from External QC entries',
+    category: 'PRODUCTION',
+    filters: ['orderId', 'styleId', 'vendorId', 'dateFrom', 'dateTo'],
+    tiles: [
+      { key: 'units', label: 'Units' },
+      { key: 'inspections', label: 'Inspections' },
+      { key: 'offered', label: 'Offered' },
+      { key: 'approvedPct', label: 'Approved, all units', format: 'text' },
+      { key: 'rejectedPct', label: 'Rejected, all units', format: 'text' },
+      { key: 'notRecorded', label: 'Offered, unit not recorded', alert: 'warn' },
+    ],
+    columns: [
+      col('unit', 'Stitching unit'),
+      col('inspections', 'Inspections'),
+      col('orders', 'Orders'),
+      col('firstDate', 'First inspection', 'date'),
+      col('lastDate', 'Last inspection', 'date'),
+      col('avgPcs', 'Avg pcs / inspection', 'qty'),
+      ...BOX_COLUMNS,
+      col('approvedVsAll', 'Approved % vs all units'),
+    ],
+    run: qcByUnit,
+  },
+  'external-qc-weekly': {
+    title: 'External QC - weekly trend',
+    description: 'Approved, alteration and rejected % week by week (Monday to Sunday), newest first, with the change in the approved and rejected share on the week before.',
+    permission: 'EXTERNAL_QC.VIEW',
+    excelRef: '— derived from External QC entries',
+    category: 'PRODUCTION',
+    filters: ['orderId', 'styleId', 'vendorId', 'firmName', 'dateFrom', 'dateTo'],
+    tiles: [
+      { key: 'weeks', label: 'Weeks' },
+      { key: 'approvedPct', label: 'Approved, all weeks', format: 'text' },
+      { key: 'rejectedPct', label: 'Rejected, all weeks', format: 'text' },
+      { key: 'latestApprovedPct', label: 'Approved, latest week', format: 'text' },
+      { key: 'latestChange', label: 'Change on the week before', format: 'text' },
+    ],
+    columns: [
+      col('weekStart', 'Week from', 'date'),
+      col('weekEnd', 'Week to', 'date'),
+      col('inspections', 'Inspections'),
+      ...BOX_COLUMNS,
+      col('approvedChange', 'Approved % change'),
+      col('rejectedChange', 'Rejected % change'),
+    ],
+    run: qcWeekly,
   },
 };

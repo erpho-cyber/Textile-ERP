@@ -75,7 +75,7 @@ const COLUMNS = [
 
 /** What distinguishes one PO line from its siblings in the Item column. */
 const describeLine = (l) =>
-  [l.subCategory, l.accessoriesItem, l.accessoryType, l.colorCode]
+  [l.subCategory, l.accessoriesItem, l.colorCode]
     .filter(Boolean)
     .join(', ');
 

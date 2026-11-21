@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { employees as employeesApi, fabricIssues as fiApi } from '../../services/erp.js';
-import { Alert, CollapsibleField, Field, Modal, TextInput } from '../../components/ui.jsx';
+import { Alert, CollapsibleField, Field, Modal, RecordSelect, TextInput } from '../../components/ui.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import { fmtNum, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
@@ -194,20 +194,16 @@ export default function IssueJobWorkRollsModal({ job, onClose, onIssued }) {
 
       <div className="form-grid two" style={{ marginTop: 14 }}>
         <Field label="Issued by" required>
-          <select
+          <RecordSelect
+            options={employees}
+            getLabel={(e) => `${e.empName} (${e.empId})`}
+            placeholder="Choose the person issuing…"
             value={employeeId}
             onChange={(e) => {
               setEmployeeId(e.target.value);
               setIssuedByName('');
             }}
-          >
-            <option value="">Choose the person issuing…</option>
-            {employees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.empName} ({e.empId})
-              </option>
-            ))}
-          </select>
+          />
         </Field>
         <Field label="…or type a name">
           <TextInput

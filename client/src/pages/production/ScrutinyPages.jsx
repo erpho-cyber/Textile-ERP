@@ -57,7 +57,7 @@ import {
   useZodForm,
 } from '../../components/form.jsx';
 import { StateBadge, WorkflowTrail } from '../../components/workflow.jsx';
-import { Detail, DetailGrid, TraceChain } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, DocTitle, TraceChain } from '../shared/Detail.jsx';
 import { fabricIssues as fiApi, employees as employeesApi } from '../../services/erp.js';
 import { fmtDate, fmtDateTime, fmtEnum, fmtNum, fmtOrder, fmtOrderStyle, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
@@ -329,6 +329,24 @@ function ScrutinyForm({ onSaved, onCancel }) {
     employeesApi.options().then(setEmployees).catch(loadFailed(setEmployees, 'employees'));
   }, []);
 
+  /*
+   * THE ROLL SAYS WHERE IT CAME FROM. It was received against a purchase
+   * order for an order, in a unit: picking it fills Order and UOM, so they are
+   * not chosen a second time. Only blanks are filled - a choice already made
+   * stays.
+   */
+  useEffect(() => {
+    const roll = rolls.find((r) => r.id === rollId);
+    if (!roll) return;
+    const orderOfRoll = roll.grn?.purchaseOrder?.order?.id;
+    if (orderOfRoll && !form.getValues('orderId')) {
+      form.setValue('orderId', orderOfRoll, { shouldValidate: true, shouldDirty: true });
+    }
+    if (roll.uom && !form.getValues('uom')) {
+      form.setValue('uom', roll.uom, { shouldDirty: true });
+    }
+  }, [rollId, rolls, form]);
+
   useEffect(() => {
     if (!rollId) {
       setPreview(null);
@@ -502,7 +520,21 @@ export function ScrutinyDetail() {
   return (
     <>
       <PageHeader
-        title={`Scrutiny ${s.scrutinyNo}`}
+        title={
+          <DocTitle
+            no={s.scrutinyNo}
+            badge={s.isLocked ? fmtEnum(s.decision) : 'Open'}
+            badgeKind={
+              !s.isLocked
+                ? 'pending'
+                : s.decision === 'ACCEPT'
+                  ? 'approved'
+                  : s.decision === 'REJECT'
+                    ? 'rejected'
+                    : 'info'
+            }
+          />
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/scrutinies')}>
@@ -530,8 +562,7 @@ export function ScrutinyDetail() {
 
       {!s.isLocked && (
         <Alert kind="warning">
-          This is a <strong>finding</strong>, not a ruling. The roll is untouched until a decision
-          is finalised.
+          <strong>Awaiting decision.</strong>
           {canDecide && (
             <span className="row" style={{ marginTop: 8 }}>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => setDialog('finalise')}>
@@ -572,7 +603,6 @@ export function ScrutinyDetail() {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-body">
           <DetailGrid>
-            <Detail label="Scrutiny No" value={s.scrutinyNo} mono />
             <Detail label="Date" value={fmtDate(s.scrutinyDate)} />
             <Detail label="Roll No" value={s.roll?.rollNo} mono />
             <Detail label="Fabric" value={s.roll?.fabricName} />
@@ -637,9 +667,6 @@ export function ScrutinyDetail() {
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card-header">
             <span>Amendments</span>
-            <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-              what the record said before each change
-            </span>
           </div>
           <TableWrap>
             <table className="data">
@@ -864,11 +891,7 @@ function FinaliseDialog({ scrutiny, onCancel, onDone }) {
             Required for REWORK and REJECT. Shown for ACCEPT too, because a
             checker who found something and accepted it anyway should be able
             to say so — it is just not compulsory there. */}
-        {alreadyHas ? (
-          <Alert kind="info">
-            {scrutiny.defects.length} defect line(s) already recorded against this scrutiny.
-          </Alert>
-        ) : (
+        {alreadyHas ? null : (
           <>
             <h4 style={{ marginBottom: 4 }}>
               What was found{needsDefects ? ' *' : ''}
@@ -1040,11 +1063,6 @@ function AmendDialog({ scrutiny, onCancel, onDone }) {
     >
       <div className="modal-body">
         <Alert kind="error">{error}</Alert>
-
-        <p style={{ marginTop: 0 }}>
-          This record is locked. An amendment writes what it says now onto the amendment trail, and
-          then applies the change, so the original stays recoverable.
-        </p>
 
         <Field label="Reason" required>
           <TextArea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />

@@ -113,11 +113,11 @@ const Buyers = lazy(() => import('../pages/masters/Buyers.jsx'));
 const Vendors = lazy(() => import('../pages/masters/Vendors.jsx'));
 const Employees = lazy(() => import('../pages/masters/Employees.jsx'));
 const Styles = lazy(() => import('../pages/masters/Styles.jsx'));
+const ItemMaster = lazy(() => import('../pages/masters/ItemMaster.jsx'));
 const ExcessRules = lazy(() => import('../pages/admin/ExcessRules.jsx'));
 
 const Users = lazy(() => import('../pages/admin/Users.jsx'));
 const Roles = lazy(() => import('../pages/admin/Roles.jsx'));
-const Audit = lazy(() => import('../pages/admin/Audit.jsx'));
 
 /**
  * Route table.
@@ -429,6 +429,7 @@ export default function AppRoutes() {
           <Route path="/masters/vendors" element={guarded('VENDOR.VIEW', <Vendors />)} />
           <Route path="/masters/employees" element={guarded('EMPLOYEE.VIEW', <Employees />)} />
           <Route path="/masters/styles" element={guarded('STYLE.VIEW', <Styles />)} />
+          <Route path="/masters/items" element={guarded('INVENTORY.VIEW', <ItemMaster />)} />
           <Route
             path="/masters/excess-rules"
             element={guarded('EXCESS_RULE.VIEW', <ExcessRules />)}
@@ -438,7 +439,6 @@ export default function AppRoutes() {
           <Route path="/admin/users" element={guarded('USER.VIEW', <Users />)} />
           <Route path="/admin/roles" element={guarded('ROLE.VIEW', <Roles />)} />
           {/* Read-only. There is no write endpoint behind this screen. */}
-          <Route path="/admin/audit" element={guarded('AUDIT.VIEW', <Audit />)} />
           {/* C8 - read-only too: the views are derived from the approval trail. */}
 
           <Route path="*" element={<NotFound />} />

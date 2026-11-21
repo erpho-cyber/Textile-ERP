@@ -30,7 +30,7 @@ import {
   TextInput,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid, TraceChain } from '../shared/Detail.jsx';
+import { Detail, DetailSection, DetailSections, DocTitle, Figure, Figures, TraceChain } from '../shared/Detail.jsx';
 import { fmtDate, fmtEnum, fmtNum, fmtOrder, fmtVendor } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
@@ -299,7 +299,7 @@ export function FabricIssueDetail() {
   return (
     <>
       <PageHeader
-        title={`Fabric Issue ${issue.issueNo}`}
+        title={<DocTitle no={issue.issueNo} badge={fmtEnum(issue.purpose)} />}
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/fabric-issues')}>
@@ -337,37 +337,48 @@ export function FabricIssueDetail() {
       />
 
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-body">
-          <DetailGrid>
-            <Detail label="Issue No" value={issue.issueNo} mono />
-            {issue.batchNo && <Detail label="Batch No" value={issue.batchNo} mono />}
-            <Detail label="Date" value={fmtDate(issue.issueDate)} />
-            {issue.deliveryDate && <Detail label="Delivery Date" value={fmtDate(issue.deliveryDate)} />}
-            <Detail label="Roll No" value={issue.roll?.rollNo} mono />
-            <Detail label="Fabric name" value={issue.fabricName} />
-            <Detail label="Color" value={issue.colorCode} />
-            <Detail label="Purpose" value={fmtEnum(issue.purpose)} />
-            <Detail label="Order No" value={issue.order?.orderNo} mono />
-            <Detail label="Style No" value={issue.style?.styleNo} mono />
-            <Detail
-              label="Issued by"
-              value={issue.issuedByName}
-              sub={issue.issuedByEmployee?.designation}
-            />
-            {issue.issuedToName && <Detail label="Issued to" value={issue.issuedToName} />}
-            <Detail label="Job worker" value={issue.vendor?.vendorName} />
-            <Detail label="From location" value={issue.location} />
-            <Detail
-              label="Stock item"
-              value={issue.inventoryItem?.itemCode}
-              sub={issue.inventoryItem?.description}
-              mono
-            />
-            {issue.remarks && <Detail label="Remarks" value={issue.remarks} className="span-2" />}
-          </DetailGrid>
-        </div>
-      </div>
+      <Figures>
+        <Figure label="Issued" value={fmtNum(issue.fabricQtyIssued)} unit={issue.uom ?? issue.roll?.uom} />
+        {batch.length > 1 && (
+          <Figure
+            label={`Batch, ${batch.length} rolls`}
+            value={fmtNum(batchTotal)}
+            unit={issue.uom ?? issue.roll?.uom}
+          />
+        )}
+        <Figure
+          label="Roll balance"
+          value={issue.roll ? fmtNum(issue.roll.balanceQty) : null}
+          unit={issue.roll?.uom}
+        />
+        <Figure label="Date" value={fmtDate(issue.issueDate)} />
+      </Figures>
+
+      <DetailSections>
+        <DetailSection title="Issue">
+          {issue.batchNo && <Detail label="Batch No" value={issue.batchNo} mono />}
+          {issue.deliveryDate && <Detail label="Delivery date" value={fmtDate(issue.deliveryDate)} />}
+          <Detail label="Order No" value={issue.order?.orderNo} mono />
+          <Detail label="Style No" value={issue.style?.styleNo} mono />
+          <Detail label="Issued by" value={issue.issuedByName} sub={issue.issuedByEmployee?.designation} />
+          {issue.issuedToName && <Detail label="Issued to" value={issue.issuedToName} />}
+          <Detail label="Job worker" value={issue.vendor?.vendorName} />
+          <Detail label="From location" value={issue.location} />
+          {issue.remarks && <Detail label="Remarks" value={issue.remarks} className="span-2" />}
+        </DetailSection>
+        <DetailSection title="Fabric">
+          <Detail label="Roll No" value={issue.roll?.rollNo} mono />
+          <Detail label="Fabric name" value={issue.fabricName} />
+          <Detail label="Color" value={issue.colorCode} />
+          <Detail
+            label="Stock item"
+            value={issue.inventoryItem?.itemCode}
+            sub={issue.inventoryItem?.description}
+            mono
+            className="span-2"
+          />
+        </DetailSection>
+      </DetailSections>
 
       {/* The rolls posted with this one. Each is its own issue with its own
           ledger entry; the batch is what they left the store as. */}
@@ -376,7 +387,7 @@ export function FabricIssueDetail() {
           <div className="card-header">
             <span>Issued together - batch {issue.batchNo}</span>
             <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-              {batch.length} rolls, posted in one transaction
+              {batch.length} rolls
             </span>
           </div>
           <TableWrap>
@@ -424,9 +435,6 @@ export function FabricIssueDetail() {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
           <span>Stock movement</span>
-          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            written in the same transaction as the issue
-          </span>
         </div>
         {movements.length === 0 ? (
           <div className="card-body muted">

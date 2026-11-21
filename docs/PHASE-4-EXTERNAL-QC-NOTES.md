@@ -22,6 +22,7 @@ are in `server/src/services/finishingFlow.service.js`.
 | Date | AUTO (today). It can be moved back, never forward. |
 | Order No / Style | DROPDOWN: orders ironing has pressed. The style comes with the order. |
 | Agency | DROPDOWN: Vendor Master, category **External QC**. |
+| Stitching unit | DROPDOWN: L_StitchingUnit. **Required on every new entry.** The units that sent the order and style to ironing are listed first, and when only one did it is filled in. If one lot mixes pieces from two units, record two entries, one per unit, so each unit's result stays its own. Entries made before 17 Nov 2026 have no unit; they can be edited without one, or given one. |
 | Inspector | MANUAL, optional. |
 | Ironed qty available | AUTO: everything ironed (from any source), less what External QC has already been offered. |
 | Pcs Offered | MANUAL. **Cannot exceed the ironed qty available.** |
@@ -111,12 +112,34 @@ The **Finishing pipeline** report shows all of this per order and style, and its
 | Report | What it shows |
 |---|---|
 | External QC: by order | Offered, approved / alteration / rejected and their %, back to ironing, to Alteration Unit |
-| External QC: by agency | The same, per agency |
 | External QC: by reason | Each reason in each box, % of offered, % of faulty, and where it went |
 | **Checker Report** | Per checker code: the external rejects traced to it, inspections, orders, and its share |
-| Alteration Unit: pending and aging | Open bags, oldest first, with days waiting and a 0-2 / 3-7 / 8-15 / over 15 day bucket |
-| Alteration Unit: summary | Per order and style: received, altered, not repairable, repaired %, pending, oldest pending |
-| Finishing pipeline | The net stage balances above, with Difference = 0 |
+| External QC: inspection defects | The 26 defects of the agency's inspection report (L_InspDefect26), most found first, split Critical / Major / Minor |
+| External QC: by stitching unit | The stitching units side by side: offered, the three shares, average pieces per inspection, and approved % against all units |
+| External QC: weekly trend | Approved / alteration / rejected % per week, newest first, with the change on the week before |
+
+Every External QC report filters by order, style, agency and date range. All
+except the unit comparison also filter by stitching unit (the **Unit** filter).
+
+**Inspection defects.** It counts only entries where the inspection grid was
+keyed. "Pcs inspected" is the pieces offered on those entries; an entry with
+no grid is not counted as zero defects. "% of defects" is the defect's share
+of all defects found; "% of pcs inspected" is the defect over the pieces
+inspected, the same ratio the inspection report's Total Defect Ratio uses. The
+**Severity** filter counts and ranks by one column only. Critical turns red
+when it is not zero.
+
+**By stitching unit.** Worst first: highest rejected %, then highest
+alteration %. "Approved % vs all units" is the unit's approved share less the
+approved share of every unit together, in percentage points, so a unit far
+below the rest stands out. Entries with no unit recorded are grouped in one
+**Not recorded** row at the foot and left out of the charts. The "Offered,
+unit not recorded" tile shows how many pieces that covers. To compare
+agencies on one unit, or units under one agency, use the Agency filter.
+
+**Weekly trend.** A week runs Monday to Sunday. The change columns compare
+each week with the previous week that had an inspection, in percentage
+points. The chart shows the last 12 weeks, oldest first.
 
 Excel (CSV) export is available on every register: `external-qc`,
 `alteration-bags`, `alteration-entries` and `rejected-register`.
@@ -146,6 +169,10 @@ After deploying:
 - Make sure the agency is on the Vendor Master with category **External QC**.
 - Add the alteration staff to the Employee Master with Department **Alteration**.
 - Give the desks their roles.
+
+The stitching unit on External QC is migration
+`20261117000100_external_qc_stitching_unit`: one nullable column and an index,
+nothing converted. Older entries stay blank.
 
 ## Open points
 

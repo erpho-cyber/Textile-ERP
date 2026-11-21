@@ -14,6 +14,8 @@ const fabricRoll = z.object({
   fabricIssueId: uuid.optional().nullable(),
   fabricUom: optionalText(20),
   issuedQty: decimal('Fabric received on the floor').optional(),
+  /** Pieces cut from this roll; consumed is worked out from it. */
+  pcsCut: decimal('Pieces cut').optional().nullable(),
   consumedQty: decimal('Fabric consumed').optional(),
   remainderQty: decimal('Remainder returned').optional(),
   remnantQty: decimal('Remnants kept').optional(),
@@ -71,6 +73,12 @@ export const cutPiecesReceiptListQuery = listQuery.extend({
   cuttingChallanId: uuid.optional(),
   dateFrom: isoDate.optional(),
   dateTo: isoDate.optional(),
+});
+
+export const openFabricQuery = z.object({
+  orderId: uuid,
+  /** The receipt being edited - its own fabric is not "already accounted for". */
+  excludeReceiptId: uuid.optional(),
 });
 
 export const cutPiecesSummaryQuery = z.object({

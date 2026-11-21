@@ -45,11 +45,8 @@ export function normaliseShade(value) {
 /** The shortest reason that is still a reason rather than a keystroke. */
 export const MIN_MIX_REASON = 10;
 
-function describe({ shade, dyeLot }) {
-  const parts = [];
-  parts.push(shade ? `shade ${shade}` : 'no shade');
-  parts.push(dyeLot ? `lot ${dyeLot}` : 'no lot');
-  return parts.join(', ');
+function describe({ shade }) {
+  return shade ? `shade ${shade}` : 'no shade';
 }
 
 /**
@@ -78,8 +75,11 @@ export function assessShadeMix(roll, established = []) {
     issueNo: first.issueNo ?? null,
   };
 
+  /* SHADE ONLY. The shade is the roll's colour (L_ColorCode - Pink, Blue);
+     dye lot is no longer recorded, so a lot left over on an older roll must
+     not refuse a new roll that has none. */
   const conflicts = [];
-  for (const field of ['shade', 'dyeLot']) {
+  for (const field of ['shade']) {
     const a = reference[field];
     const b = candidate[field];
     if (a === null && b === null) continue;
@@ -95,7 +95,7 @@ export function assessShadeMix(roll, established = []) {
     message:
       `Roll ${roll.rollNo ?? ''} is ${describe(candidate)}, but this cutting line was started on ` +
       `${describe(reference)}${reference.rollNo ? ` (roll ${reference.rollNo})` : ''}. Panels of one ` +
-      'bag must come from the same shade and dye lot. Issue a matching roll, or give a reason ' +
+      'bag must come from the same shade. Issue a matching roll, or give a reason ' +
       'for mixing them.',
   };
 }

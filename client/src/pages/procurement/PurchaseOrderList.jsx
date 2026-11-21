@@ -264,7 +264,7 @@ export default function PurchaseOrderList() {
                     <td style={{ minWidth: 220 }}>
                       {first?.item}
                       {first && (first.subCategory || first.accessoriesItem) && (
-                        <span className="faint">, {first.subCategory ?? [first.accessoriesItem, first.accessoryType].filter(Boolean).join(', ')}</span>
+                        <span className="faint">, {first.subCategory ?? first.accessoriesItem}</span>
                       )}
                       {more > 0 && <div className="faint">+ {more} more item{more === 1 ? '' : 's'}</div>}
                     </td>

@@ -54,7 +54,7 @@ import { StateBadge } from '../../components/workflow.jsx';
 import { fmtDate, fmtEnum, fmtNum, todayInput, fmtOrder } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
 import { inDepartment } from '../../utils/employees.js';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, DocTitle } from '../shared/Detail.jsx';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
@@ -666,7 +666,11 @@ export function CuttingChallanDetail() {
   return (
     <>
       <PageHeader
-        title={`Cutting challan ${row.challanNo}`}
+        title={
+          <DocTitle no={row.challanNo}>
+            <StateBadge state={state} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/cutting-challans')}>
@@ -720,10 +724,6 @@ export function CuttingChallanDetail() {
 
       {error && <Alert kind="error" onDismiss={() => setError('')}>{error}</Alert>}
 
-      <div className="detail-head">
-        <StateBadge state={state} />
-      </div>
-
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-body">
           <DetailGrid>
@@ -743,7 +743,7 @@ export function CuttingChallanDetail() {
         </Alert>
       )}
 
-      <h3>Requirement, and what has been issued against it</h3>
+      <h3>Requirement &amp; issues</h3>
       <TableWrap>
         <table className="data">
           <thead>

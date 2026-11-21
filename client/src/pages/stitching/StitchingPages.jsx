@@ -38,7 +38,7 @@ import {
   ViewTabs,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, Figure, Figures } from '../shared/Detail.jsx';
 import { fmtDate, fmtDateTime, fmtNum } from '../../utils/format.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
@@ -54,6 +54,7 @@ import {
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
 
 const n0 = (v) => fmtNum(v, { decimals: 0 });
+const pct = (part, whole) => (Number(whole) > 0 ? Math.min(100, (Number(part) / Number(whole)) * 100) : 0);
 
 // ===========================================================================
 //  LIST
@@ -297,6 +298,17 @@ export function StitchingDetail() {
 
       {banner && <Alert kind={banner.kind} onDismiss={() => setBanner(null)}>{banner.text}</Alert>}
 
+      <Figures>
+        <Figure label="Deliverable" value={n0(row.deliverableQty)} unit="pcs" />
+        <Figure label="Stitched" value={n0(row.actualStitched)} unit="pcs" />
+        <Figure
+          label="Remaining"
+          value={n0(row.remaining)}
+          unit="pcs"
+          tone={Number(row.remaining) > 0 ? 'warn' : undefined}
+        />
+      </Figures>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">The day</div>
         <div className="card-body">
@@ -310,21 +322,9 @@ export function StitchingDetail() {
             />
             <Detail label="Style No" value={row.style?.styleNo} mono sub={row.style?.styleDescription} />
             <Detail
-              label="Deliverable Qty"
-              value={n0(row.deliverableQty)}
-              sub={
-                row.deliverableFromPlan == null
-                  ? 'Typed - no approved plan line for the day'
-                  : typedOver
-                    ? `Typed over the plan's ${n0(row.deliverableFromPlan)}`
-                    : 'From the stitching plan'
-              }
-            />
-            <Detail label="Actual Stitched" value={<strong>{n0(row.actualStitched)}</strong>} />
-            <Detail
-              label="Remaining"
-              value={n0(row.remaining)}
-              sub={Number(row.remaining) < 0 ? 'Ahead of the day\'s target' : 'Deliverable - Actual'}
+              label="Deliverable source"
+              value={row.deliverableFromPlan == null ? 'Typed' : typedOver ? 'Typed over plan' : 'Stitching plan'}
+              sub={typedOver ? `plan ${n0(row.deliverableFromPlan)}` : undefined}
             />
             <Detail label="Recorded by" value={row.recordedByName} sub={fmtDateTime(row.updatedAt)} />
             {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
@@ -484,9 +484,6 @@ function RecordModal({ ctx, existing, initialUnit, onClose, onSaved }) {
     >
       {error && <Alert kind="error">{error}</Alert>}
       {dayError && <Alert kind="error">{dayError}</Alert>}
-      {!existing && editingId && (
-        <Alert kind="info">This day is already recorded for this order. You are editing it.</Alert>
-      )}
 
       <div className="form-grid">
         {locked ? (
@@ -511,44 +508,31 @@ function RecordModal({ ctx, existing, initialUnit, onClose, onSaved }) {
             loading={ordersLoading}
             required
             placeholder={!unit ? 'Choose the unit first' : orders.length ? 'Choose the order' : 'Nothing cut for this unit yet'}
-            hint="Only orders with cutting issued to this unit."
           />
         )}
       </div>
 
       {day && (
-        <div className="stitch-facts">
-          <PositionBar issued={day.pcsIssued} stitched={day.pcsStitched} />
-          <p className="hint" style={{ margin: '4px 0 0' }}>
-            This entry can be at most <strong>{n0(day.maxForThisRecord)}</strong> pieces.{' '}
-            {Number(day.maxForThisRecord) > 0 && (
-              <button type="button" className="btn btn-link" onClick={() => setActual(String(Number(day.maxForThisRecord)))}>
-                Use all
-              </button>
+        <div className="stitch-strip">
+          <dl>
+            <div><dt>Issued</dt><dd>{n0(day.pcsIssued)}</dd></div>
+            <div><dt>Stitched</dt><dd>{n0(day.pcsStitched)}</dd></div>
+            <div className="is-key"><dt>Left</dt><dd>{n0(day.maxForThisRecord)}</dd></div>
+            {day.plannedDeliverable != null && (
+              <div><dt>Plan today</dt><dd>{n0(day.plannedDeliverable)}</dd></div>
             )}
             {day.hourlyTotal != null && (
-              <>
-                {' '}The hourly grid adds up to <strong>{n0(day.hourlyTotal)}</strong> for this day.{' '}
-                <button type="button" className="btn btn-link" onClick={() => setActual(String(Number(day.hourlyTotal)))}>
-                  Use it
-                </button>
-              </>
+              <div><dt>Hourly total</dt><dd>{n0(day.hourlyTotal)}</dd></div>
             )}
-          </p>
+          </dl>
+          <div className="stitch-strip-meter" aria-hidden="true">
+            <span style={{ width: `${pct(day.pcsStitched, day.pcsIssued)}%` }} />
+          </div>
         </div>
       )}
 
       <div className="form-grid">
-        <Field
-          label="Deliverable Qty"
-          hint={
-            !day
-              ? 'Filled in from the stitching plan once the order is chosen.'
-              : day.plannedDeliverable != null
-                ? `The plan asks ${n0(day.plannedDeliverable)} of this unit today. You may change it.`
-                : 'No approved stitching plan line for this unit and day - type the target.'
-          }
-        >
+        <Field label="Deliverable Qty">
           <TextInput type="number" inputMode="numeric" min="0" step="1" value={deliverable} onChange={(e) => setDeliverable(e.target.value)} />
         </Field>
 
@@ -563,12 +547,26 @@ function RecordModal({ ctx, existing, initialUnit, onClose, onSaved }) {
             onChange={(e) => setActual(e.target.value)}
             autoFocus={!existing}
           />
+          {day && (Number(day.maxForThisRecord) > 0 || day.hourlyTotal != null) && (
+            <div className="qty-chips">
+              {Number(day.maxForThisRecord) > 0 && (
+                <button type="button" className="qty-chip" onClick={() => setActual(String(Number(day.maxForThisRecord)))}>
+                  All {n0(day.maxForThisRecord)}
+                </button>
+              )}
+              {day.hourlyTotal != null && (
+                <button type="button" className="qty-chip" onClick={() => setActual(String(Number(day.hourlyTotal)))}>
+                  Hourly {n0(day.hourlyTotal)}
+                </button>
+              )}
+            </div>
+          )}
         </Field>
 
-        <Field label="Remaining" hint="Deliverable - Actual. Worked out again by the server.">
+        <Field label="Remaining">
           <div className={`unit-fact ${remaining != null && remaining > 0 ? 'text-danger' : ''}`}>
             {remaining == null ? '-' : n0(remaining)}
-            {remaining != null && remaining < 0 && <span className="faint"> (ahead of target)</span>}
+            {remaining != null && remaining < 0 && <span className="faint"> ahead</span>}
           </div>
         </Field>
 

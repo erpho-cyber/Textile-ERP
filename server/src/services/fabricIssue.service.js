@@ -1864,9 +1864,7 @@ export async function rollOptions({ orderId, colorCode, stage, location, include
       forThisOrder: orderId ? r.grn?.purchaseOrder?.order?.id === orderId : null,
       label:
         `${r.rollNo} - ${[r.fabricName, ...extra].filter(Boolean).join(' / ')} ` +
-        (r.shade || r.dyeLot
-          ? `[${[r.shade && `shade ${r.shade}`, r.dyeLot && `lot ${r.dyeLot}`].filter(Boolean).join(', ')}] `
-          : '') +
+        (r.shade ? `[shade ${r.shade}] ` : '') +
         `(${D(r.balanceQty).toFixed(2)} ${r.uom})`,
     };
   });

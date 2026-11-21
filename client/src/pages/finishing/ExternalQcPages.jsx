@@ -7,12 +7,14 @@
  *      Date                  AUTO (today), may be moved back, never forward
  *      Order No / Style      DROPDOWN / AUTO - orders ironing has pressed
  *      Agency                DROPDOWN - Vendor Master, category External QC
+ *      Stitching unit        DROPDOWN - L_StitchingUnit; the units that sent the
+ *                            order to ironing come first, and the only one is
+ *                            filled in. Blank on entries made before it existed
  *      Inspector             MANUAL
  *      Ironed qty available  AUTO - ironed, less what QC was offered already
  *      Pcs Offered           MANUAL
  *      Approved / Alteration / Rejected            MANUAL - must add up to offered
  *      Reasons per box: Alter, Iron, Defected, Spoiled, Other   MANUAL - must add up to the box
- *      Checker codes + pcs   MANUAL, optional - the number marked on the bag
  *      Inspection report     photo or PDF, optional
  *      Inspection grid       MANUAL, optional - the agency's report keyed line
  *                            by line: the 26 defects of L_InspDefect26 by
@@ -50,20 +52,12 @@ import {
   ViewTabs,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, Figure, Figures } from '../shared/Detail.jsx';
 import { fmtDate, fmtDateTime, fmtNum, fmtOrder, fmtOrderStyle, fmtVendor } from '../../utils/format.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
-
-/**
- * The Rejected Register is a tab here rather than a sidebar link: it is where
- * the pieces this inspection rejects end up. See ViewTabs.
- */
-export const QC_TABS = [
-  { key: 'inspections', label: 'Inspections', to: '/external-qc', permission: 'EXTERNAL_QC.VIEW' },
-  { key: 'rejected', label: 'Rejected Register', to: '/rejected-register', permission: 'REJECTED_REGISTER.VIEW' },
-];
+import { QC_TABS } from './qcTabs.js';
 
 const n0 = (v) => fmtNum(v, { decimals: 0 });
 const num = (v) => Number(v || 0);
@@ -105,7 +99,7 @@ export function ExternalQcList() {
   const list = useResourceList((params) => api.list(params), {
     defaultSort: 'entryDate',
     defaultDir: 'desc',
-    initialFilters: { orderId: '', agencyId: '', dateFrom: '', dateTo: '' },
+    initialFilters: { orderId: '', agencyId: '', stitchingUnit: '', dateFrom: '', dateTo: '' },
   });
   const loadOptions = useCallback(() => {
     api.orders().then(setOptions).catch(() => setOptions([]));
@@ -174,6 +168,12 @@ export function ExternalQcList() {
             {(ctx?.agencies ?? []).map((a) => <option key={a.id} value={a.id}>{fmtVendor(a)}</option>)}
           </select>
         </Field>
+        <Field label="Stitching unit">
+          <select value={list.filters.stitchingUnit} onChange={(e) => list.setFilter('stitchingUnit', e.target.value)}>
+            <option value="">All units</option>
+            {(ctx?.units ?? []).map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </Field>
         <DateRangeFilter filters={list.filters} setFilter={list.setFilter} fromLabel="From" toLabel="To" />
         <ClearFilters list={list} />
       </div>
@@ -192,6 +192,7 @@ export function ExternalQcList() {
                 <th>Order</th>
                 <th>Style</th>
                 <th>Agency</th>
+                <th>Stitching unit</th>
                 <SortableTh field="pcsOffered" label="Offered" className="num" sortBy={list.sortBy} sortDir={list.sortDir} onSort={list.toggleSort} />
                 <SortableTh field="pcsApproved" label="Approved" className="num" sortBy={list.sortBy} sortDir={list.sortDir} onSort={list.toggleSort} />
                 <SortableTh field="pcsAlteration" label="Alteration" className="num" sortBy={list.sortBy} sortDir={list.sortDir} onSort={list.toggleSort} />
@@ -208,6 +209,7 @@ export function ExternalQcList() {
                   <td>{r.order?.orderNo}</td>
                   <td className="code">{r.style?.styleNo}</td>
                   <td>{r.agency?.vendorName}</td>
+                  <td>{r.stitchingUnit ?? <span className="faint">Not recorded</span>}</td>
                   <td className="num">{n0(r.pcsOffered)}</td>
                   <td className="num"><strong>{n0(r.pcsApproved)}</strong></td>
                   <td className="num">{n0(r.pcsAlteration)}</td>
@@ -221,7 +223,7 @@ export function ExternalQcList() {
             {totals && (
               <tfoot>
                 <tr>
-                  <td colSpan={4}><strong>All matching inspections</strong></td>
+                  <td colSpan={5}><strong>All matching inspections</strong></td>
                   <td className="num"><strong>{n0(totals.pcsOffered)}</strong></td>
                   <td className="num"><strong>{n0(totals.pcsApproved)}</strong></td>
                   <td className="num"><strong>{n0(totals.pcsAlteration)}</strong></td>
@@ -331,6 +333,23 @@ export function ExternalQcDetail() {
       />
       {banner && <Alert kind={banner.kind} onDismiss={() => setBanner(null)}>{banner.text}</Alert>}
 
+      <Figures>
+        <Figure label="Pcs offered" value={n0(row.pcsOffered)} />
+        <Figure label="Approved" value={n0(row.pcsApproved)} unit={row.approvedPct} />
+        <Figure
+          label="Alteration"
+          value={n0(row.pcsAlteration)}
+          unit={row.alterationPct}
+          tone={Number(row.pcsAlteration) > 0 ? 'warn' : undefined}
+        />
+        <Figure
+          label="Rejected"
+          value={n0(row.pcsRejected)}
+          unit={row.rejectedPct}
+          tone={Number(row.pcsRejected) > 0 ? 'bad' : undefined}
+        />
+      </Figures>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">The inspection</div>
         <div className="card-body">
@@ -339,10 +358,7 @@ export function ExternalQcDetail() {
             <Detail label="Order No" value={row.order ? <Link to={`/orders/${row.order.id}`}>{row.order.orderNo}</Link> : '-'} sub={row.order?.buyer?.buyerName} />
             <Detail label="Style" value={row.style?.styleNo} mono sub={row.style?.styleDescription} />
             <Detail label="Agency" value={row.agency?.vendorName} sub={row.inspectorName ? `Inspector: ${row.inspectorName}` : null} />
-            <Detail label="Pcs offered" value={<strong>{n0(row.pcsOffered)}</strong>} />
-            <Detail label="Approved" value={n0(row.pcsApproved)} sub={`${row.approvedPct} - to Needle Checking`} showEmpty />
-            <Detail label="Alteration" value={n0(row.pcsAlteration)} sub={row.alterationPct} showEmpty />
-            <Detail label="Rejected" value={n0(row.pcsRejected)} sub={row.rejectedPct} showEmpty />
+            <Detail label="Stitching unit" value={row.stitchingUnit ?? 'Not recorded'} />
             <Detail label="Recorded by" value={row.recordedByName} sub={fmtDateTime(row.updatedAt)} />
             {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
           </DetailGrid>
@@ -350,7 +366,7 @@ export function ExternalQcDetail() {
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header">Faulty pieces, by reason - and where they went</div>
+        <div className="card-header">Faulty pieces by reason</div>
         <div className="card-body">
           <ReasonTable values={row} readOnly />
         </div>
@@ -384,10 +400,10 @@ export function ExternalQcDetail() {
         </div>
       )}
 
+      {row.checkers?.length > 0 && (
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">Checker codes</div>
         <div className="card-body">
-          {row.checkers?.length ? (
             <TableWrap>
               <table className="data">
                 <thead><tr><th>Checker code</th><th>Checker</th><th className="num">Pcs traced</th></tr></thead>
@@ -402,11 +418,9 @@ export function ExternalQcDetail() {
                 </tbody>
               </table>
             </TableWrap>
-          ) : (
-            <p className="faint" style={{ margin: 0 }}>No checker codes were noted.</p>
-          )}
         </div>
       </div>
+      )}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">Inspection report</div>
@@ -558,7 +572,6 @@ function ReasonTable({ values, onChange, readOnly = false }) {
 //  THE FORM
 // ===========================================================================
 
-const blankCheckers = () => [{ checkerCode: '', pcs: '' }];
 
 /** Saved inspection lines -> the grid's values, keyed by particular. */
 const linesOf = (lines = []) =>
@@ -588,6 +601,7 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
     entryDate: existing ? String(existing.entryDate).slice(0, 10) : ctx.today,
     key: '',
     agencyId: existing?.agencyId ?? (ctx.agencies.length === 1 ? ctx.agencies[0].id : ''),
+    stitchingUnit: existing?.stitchingUnit ?? '',
     inspectorName: existing?.inspectorName ?? '',
     pcsOffered: existing ? String(num(existing.pcsOffered)) : '',
     pcsApproved: existing ? String(num(existing.pcsApproved)) : '',
@@ -596,8 +610,6 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
     ...Object.fromEntries(REASON_FIELDS.map((k) => [k, existing ? String(num(existing[k]) || '') : ''])),
     remarks: existing?.remarks ?? '',
   }));
-  const [checkers, setCheckers] = useState(() =>
-    existing?.checkers?.length ? existing.checkers.map((c) => ({ checkerCode: c.checkerCode, pcs: String(num(c.pcs)) })) : blankCheckers());
   const [file, setFile] = useState(null);
   const [inspection, setInspection] = useState(() => linesOf(existing?.inspectionLines));
   const { values: particulars } = useMasterList('InspDefect26');
@@ -619,6 +631,15 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
   const [error, setError] = useState('');
 
   const choice = editing ? null : options.find((o) => o.key === form.key);
+  // The units that sent this order to ironing first, then the rest of the list.
+  const sentFrom = choice?.units ?? [];
+  const unitOptions = [
+    ...sentFrom,
+    ...ctx.units.filter((u) => !sentFrom.includes(u)),
+    ...(existing?.stitchingUnit && !ctx.units.includes(existing.stitchingUnit) ? [existing.stitchingUnit] : []),
+  ];
+  // An entry made before the unit was asked for may be saved without one.
+  const unitNeeded = !editing || Boolean(existing.stitchingUnit);
   // On an edit, this entry's own offered pieces are back in what is available.
   const available = editing
     ? num(existing.position?.flow?.waitingForQc) + num(existing.pcsOffered)
@@ -629,7 +650,6 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
   const sumOf = (b) => REASONS.reduce((a, r) => a + num(form[`${b.prefix}${r.suffix}`]), 0);
   const iron = num(form.altIron) + num(form.rejIron);
   const toAlteration = num(form.pcsAlteration) + num(form.pcsRejected) - iron;
-  const traced = checkers.reduce((a, c) => a + num(c.pcs), 0);
 
   // These two are shown where they happen - under Pcs offered and in the
   // tally - so they block Save without being repeated in the warning.
@@ -639,15 +659,14 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
   for (const b of BOXES) {
     if (sumOf(b) !== num(form[b.total])) problems.push(`The ${b.label} box holds ${n0(form[b.total])} but its reasons add up to ${n0(sumOf(b))}.`);
   }
-  if (traced > num(form.pcsAlteration) + num(form.pcsRejected)) problems.push('More pieces are traced to checker codes than were faulty.');
-  if (checkers.some((c) => num(c.pcs) > 0 && !c.checkerCode.trim())) problems.push('Give the checker code for every line with pieces.');
   const inspected = inspectionDefects(inspection);
   if (inspected > offered) problems.push(`The inspection report's defects add up to ${n0(inspected)}, more than the ${n0(offered)} pieces offered.`);
-  const ready = (editing || choice) && form.agencyId && offered > 0 && !overAvailable && !boxesOff && problems.length === 0 && !busy;
+  const ready = (editing || choice) && form.agencyId && (form.stitchingUnit || !unitNeeded) && offered > 0 && !overAvailable && !boxesOff && problems.length === 0 && !busy;
   // A greyed-out Save says nothing on its own; this says what it is waiting for.
   const waitingFor = busy ? ''
     : !editing && !choice ? 'Choose the order to save.'
       : !form.agencyId ? 'Choose the agency to save.'
+        : !form.stitchingUnit && unitNeeded ? 'Choose the stitching unit to save.'
         : offered <= 0 ? 'Enter the pieces offered to save.'
           : overAvailable || boxesOff || problems.length ? 'Fix the figures above to save.' : '';
 
@@ -657,13 +676,13 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
     const body = {
       entryDate: form.entryDate,
       agencyId: form.agencyId,
+      ...(form.stitchingUnit ? { stitchingUnit: form.stitchingUnit } : {}),
       inspectorName: form.inspectorName || null,
       pcsOffered: form.pcsOffered || '0',
       pcsApproved: form.pcsApproved || '0',
       pcsAlteration: form.pcsAlteration || '0',
       pcsRejected: form.pcsRejected || '0',
       ...Object.fromEntries(REASON_FIELDS.map((k) => [k, form[k] || '0'])),
-      checkers: checkers.filter((c) => c.checkerCode.trim() || num(c.pcs)).map((c) => ({ checkerCode: c.checkerCode, pcs: c.pcs || '0' })),
       inspectionLines: inspectionBody(inspection),
       remarks: form.remarks || null,
     };
@@ -738,13 +757,20 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
                 // Pre-filled: everything ironed and waiting is offered.
                 const o = options.find((x) => x.key === e.target.value);
                 const avail = num(o?.pcsAvailable);
-                set({ key: e.target.value, pcsOffered: avail > 0 ? String(avail) : '' });
+                set({
+                  key: e.target.value,
+                  pcsOffered: avail > 0 ? String(avail) : '',
+                  stitchingUnit: o?.units?.length === 1 ? o.units[0] : '',
+                });
               }}
               options={options} getValue={(o) => o.key} getLabel={optionLabel} placeholder={options.length ? 'Choose the order' : 'Nothing ironed yet'} />
           </Field>
         )}
         <Field label="Agency" required>
           <RecordSelect value={form.agencyId} onChange={(e) => set({ agencyId: e.target.value })} options={ctx.agencies} getLabel={fmtVendor} placeholder={ctx.agencies.length ? 'Choose the agency' : 'No External QC vendors on the Vendor Master'} />
+        </Field>
+        <Field label="Stitching unit" required={unitNeeded}>
+          <RecordSelect value={form.stitchingUnit} onChange={(e) => set({ stitchingUnit: e.target.value })} options={unitOptions} getValue={(u) => u} getLabel={(u) => u} placeholder="Choose the unit" />
         </Field>
         <Field label="Inspector">
           <TextInput value={form.inspectorName} maxLength={120} placeholder="Agency inspector's name" onChange={(e) => set({ inspectorName: e.target.value })} />
@@ -772,22 +798,6 @@ function QcModal({ ctx, options = [], existing, onClose, onSaved }) {
             <strong>{n0(iron)}</strong> back to Ironing (Re-iron), <strong>{n0(toAlteration)}</strong> to the Alteration Unit,{' '}
             {pct(form.pcsApproved, offered)} approved. Nothing goes back to a stitching unit.
           </p>
-
-          <h4 className="form-section">Checker codes (optional)</h4>
-          <p className="hint" style={{ marginTop: 0 }}>The number marked on the bag, and how many faulty pieces it carried.</p>
-          <datalist id="qc-checker-codes">
-            {ctx.checkers.map((c) => <option key={c.id} value={c.empId}>{c.empName}</option>)}
-          </datalist>
-          {checkers.map((c, i) => (
-            <div key={i} className="qc-checker-line">
-              <TextInput list="qc-checker-codes" placeholder="Checker code" maxLength={30} value={c.checkerCode}
-                onChange={(e) => setCheckers((all) => all.map((x, j) => (j === i ? { ...x, checkerCode: e.target.value } : x)))} />
-              <TextInput type="number" inputMode="numeric" min="0" placeholder="Pcs" value={c.pcs}
-                onChange={(e) => setCheckers((all) => all.map((x, j) => (j === i ? { ...x, pcs: e.target.value } : x)))} />
-              <button type="button" className="btn btn-sm" onClick={() => setCheckers((all) => (all.length > 1 ? all.filter((_, j) => j !== i) : blankCheckers()))}>Remove</button>
-            </div>
-          ))}
-          <button type="button" className="btn btn-sm" onClick={() => setCheckers((all) => [...all, { checkerCode: '', pcs: '' }])}>Add a checker code</button>
         </>
       )}
 

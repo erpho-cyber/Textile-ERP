@@ -46,7 +46,7 @@ import {
   TextInput,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, DocTitle, Figure, Figures } from '../shared/Detail.jsx';
 import { fmtDate, fmtDateTime, fmtNum, fmtOrder, todayInput } from '../../utils/format.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
@@ -394,7 +394,7 @@ export function DispatchForm() {
       {shown && (
         <>
           <div className="card" style={{ marginBottom: 16 }}>
-            <div className="card-header">Buyer’s shipment details and address</div>
+            <div className="card-header">Shipment &amp; address</div>
             <div className="card-body"><ShipmentDetails d={shown} /></div>
           </div>
           {frozen ? (
@@ -525,7 +525,11 @@ export function DispatchDetail() {
   return (
     <>
       <PageHeader
-        title={`${row.dispatchNo} - ${row.order?.orderNo}`}
+        title={
+          <DocTitle no={row.dispatchNo}>
+            <StatusBadge status={row.status} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/dispatches')}>Back to list</button>
@@ -547,22 +551,23 @@ export function DispatchDetail() {
         </div>
       )}
 
+      <Figures>
+        <Figure label="Total qty" value={n0(row.totalPcs)} unit="pcs" />
+        <Figure label="Boxes" value={n0(row.totalBoxes)} />
+        <Figure label="Date" value={fmtDate(row.dispatchDate)} />
+        <Figure label="ETA" value={row.eta ? fmtDate(row.eta) : null} />
+      </Figures>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">The dispatch</div>
         <div className="card-body">
           <DetailGrid>
-            <Detail label="Dispatch No" value={row.dispatchNo} mono />
-            <Detail label="Date" value={fmtDate(row.dispatchDate)} />
             <Detail label="Order No" value={<Link to={`/orders/${row.orderId}`}>{row.order?.orderNo}</Link>} />
             <Detail label="Order status" value={<StatusBadge status={row.order?.status} />} />
             <Detail label="Container No" value={row.containerNo} mono />
             <Detail label="Invoice No" value={row.invoiceNo} />
-            <Detail label="Total boxes" value={n0(row.totalBoxes)} />
-            <Detail label="Total qty" value={<strong>{n0(row.totalPcs)}</strong>} />
             <Detail label="Ship mode" value={row.shipMode} />
             <Detail label="Carrier / AWB-BL No" value={row.carrierRef} />
-            <Detail label="ETA" value={row.eta ? fmtDate(row.eta) : null} />
-            <Detail label="Status" value={<StatusBadge status={row.status} />} />
             <Detail label="Recorded by" value={row.recordedByName} sub={fmtDateTime(row.createdAt)} />
             {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
           </DetailGrid>
@@ -575,7 +580,7 @@ export function DispatchDetail() {
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header">What went, style by style</div>
+        <div className="card-header">Styles</div>
         <div className="card-body">
           <TableWrap>
             <table className="data">

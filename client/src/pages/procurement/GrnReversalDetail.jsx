@@ -31,7 +31,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { grnReversals as revApi } from '../../services/erp.js';
 import { Alert, PageHeader, Spinner, StatusBadge } from '../../components/ui.jsx';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailSection, DetailSections, DocTitle, Figure, Figures } from '../shared/Detail.jsx';
 import { fmtDate, fmtDateTime, fmtNum } from '../../utils/format.js';
 
 export default function GrnReversalDetail() {
@@ -100,7 +100,11 @@ export default function GrnReversalDetail() {
   return (
     <>
       <PageHeader
-        title={`Reversal ${row.reversalNo}`}
+        title={
+          <DocTitle no={row.reversalNo}>
+            <StatusBadge status={row.workflowState} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate(`/grns/${grn.id}`)}>
@@ -162,22 +166,12 @@ export default function GrnReversalDetail() {
 
       {row.workflowState === 'REJECTED' && (
         <Alert kind="error">
-          <strong>Refused.</strong> {row.rejectionReason} The receipt stands as it was, and nothing
-          moved.
+          <strong>Refused.</strong> {row.rejectionReason}
         </Alert>
       )}
 
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-body">
-          <div className="value" style={{ fontSize: 18 }}>
-            <StatusBadge status={row.workflowState} />
-          </div>
-          <div className="sub">{row.stateLabel}</div>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header">Why</div>
+        <div className="card-header">Reason</div>
         <div className="card-body">
           {/*
             First, and on its own. This is what the approver is being asked to
@@ -188,54 +182,49 @@ export default function GrnReversalDetail() {
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header">The receipt being corrected</div>
-        <div className="card-body">
-          <DetailGrid>
-            <Detail
-              label="GRN"
-              value={grn.grnNo ? <Link to={`/grns/${grn.id}`}>{grn.grnNo}</Link> : '-'}
-              mono
-            />
-            <Detail label="Bill No" value={grn.billNo} />
-            <Detail label="Received on" value={fmtDate(grn.grnDate)} />
-            <Detail label="Vendor" value={grn.vendor?.vendorName} />
-            <Detail label="Purchase order" value={grn.purchaseOrder?.poId} mono />
-            <Detail label="Item" value={grn.item} />
-            <Detail
-              label="Stock item"
-              value={row.inventoryItem?.itemCode}
-              sub={row.inventoryItem?.description}
-              mono
-            />
-            <Detail label="Receipt quantity" value={`${fmtNum(grn.receivingQty)} ${grn.uom ?? ''}`} />
-          </DetailGrid>
-        </div>
-      </div>
+      <Figures>
+        <Figure label="Receipt qty" value={fmtNum(grn.receivingQty)} unit={grn.uom} />
+        <Figure label="Reversing" value={fmtNum(row.reversedQty)} unit={grn.uom} tone="bad" />
+      </Figures>
 
-      <div className="card">
-        <div className="card-header">The correction</div>
-        <div className="card-body">
-          <DetailGrid>
-            <Detail label="Reversal No" value={row.reversalNo} mono />
-            <Detail label="Date" value={fmtDate(row.reversalDate)} />
-            <Detail label="Raised by" value={row.submittedByName} sub={fmtDateTime(row.submittedAt)} />
-            <Detail label="Sent to" value={row.submittedTo} />
-            <Detail
-              label="Approved by"
-              value={row.approvedByName}
-              sub={row.approvedAt ? fmtDateTime(row.approvedAt) : undefined}
-            />
-            <Detail label="Approval" value={row.approvalStatus} />
-            <Detail
-              label="Posted"
-              value={row.postedByName}
-              sub={row.postedAt ? fmtDateTime(row.postedAt) : 'not yet, nothing has moved'}
-            />
-            {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
-          </DetailGrid>
-        </div>
-      </div>
+      <DetailSections>
+        <DetailSection title="Receipt">
+          <Detail
+            label="GRN"
+            value={grn.grnNo ? <Link to={`/grns/${grn.id}`}>{grn.grnNo}</Link> : '-'}
+            mono
+          />
+          <Detail label="Bill No" value={grn.billNo} />
+          <Detail label="Received on" value={fmtDate(grn.grnDate)} />
+          <Detail label="Vendor" value={grn.vendor?.vendorName} />
+          <Detail label="Purchase order" value={grn.purchaseOrder?.poId} mono />
+          <Detail label="Item" value={grn.item} />
+          <Detail
+            label="Stock item"
+            value={row.inventoryItem?.itemCode}
+            sub={row.inventoryItem?.description}
+            mono
+            className="span-2"
+          />
+        </DetailSection>
+        <DetailSection title="Correction">
+          <Detail label="Date" value={fmtDate(row.reversalDate)} />
+          <Detail label="Raised by" value={row.submittedByName} sub={fmtDateTime(row.submittedAt)} />
+          <Detail label="Sent to" value={row.submittedTo} />
+          <Detail
+            label="Approved by"
+            value={row.approvedByName}
+            sub={row.approvedAt ? fmtDateTime(row.approvedAt) : undefined}
+          />
+          <Detail label="Approval" value={row.approvalStatus} />
+          <Detail
+            label="Posted"
+            value={row.postedByName ?? (row.postedAt ? null : 'Not yet')}
+            sub={row.postedAt ? fmtDateTime(row.postedAt) : undefined}
+          />
+          {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
+        </DetailSection>
+      </DetailSections>
     </>
   );
 }

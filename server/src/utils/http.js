@@ -110,7 +110,7 @@ export function parseListQuery(req, { sortable, defaultSort, defaultDir = 'asc' 
 
   const page = Math.max(1, Number.parseInt(q.page, 10) || 1);
   const rawSize = Number.parseInt(q.pageSize, 10);
-  const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Number.isFinite(rawSize) ? rawSize : 25));
+  const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Number.isFinite(rawSize) ? rawSize : 20));
 
   const sortBy = sortable.includes(q.sortBy) ? q.sortBy : defaultSort;
   const sortDir = q.sortDir === 'desc' || q.sortDir === 'asc' ? q.sortDir : defaultDir;

@@ -13,12 +13,13 @@
 import prisma from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
 import { blockIfReferenced, makeCrud } from './crud.js';
-import { assertAccessoryVariety, assertValueInList } from './masterList.service.js';
+import { assertValueInList } from './masterList.service.js';
 import { OPTIONS_LIMIT } from '../utils/http.js';
 import { requirementFor as resolveRequirement } from '../domain/requirement.js';
 import { computeRequirement } from '../domain/requirement.js';
 import { perBag } from '../domain/panels.js';
 import { isStationery } from '../domain/itemCategory.js';
+import { itemsFromBom } from './inventory.service.js';
 
 export const SORTABLE = ['styleNo', 'styleDescription', 'category', 'status', 'createdAt'];
 const SEARCH = ['styleNo', 'styleDescription', 'category', 'fabricContent', 'colorCode', 'sizeGroup'];
@@ -96,7 +97,7 @@ async function validateHeader(data) {
  *   it; it cannot be chosen for a new one. Null on create - a new style uses
  *   the list as it stands today.
  */
-async function validateBomLine(line, index, keepCategories = null, keepVarieties = null) {
+async function validateBomLine(line, index, keepCategories = null) {
   const at = `bom[${index}]`;
   await assertValueInList('ItemCategory', line.itemCategory, {
     field: `${at}.itemCategory`,
@@ -111,10 +112,6 @@ async function validateBomLine(line, index, keepCategories = null, keepVarieties
   await assertValueInList('UOM', line.uom, { field: `${at}.uom`, required: true });
   if (line.subCategory) await assertValueInList('FabricSubCat', line.subCategory, { field: `${at}.subCategory` });
   if (line.accessoriesItem) await assertValueInList('AccessoriesItem', line.accessoriesItem, { field: `${at}.accessoriesItem` });
-  await assertAccessoryVariety(line.accessoriesItem, line.accessoryType, {
-    field: `${at}.accessoryType`,
-    allow: keepVarieties,
-  });
   if (line.colorCode) await assertValueInList('ColorCode', line.colorCode, { field: `${at}.colorCode` });
   if (line.content) await assertValueInList('FabricContent', line.content, { field: `${at}.content` });
   if (line.gsm) await assertValueInList('GSM', line.gsm, { field: `${at}.gsm` });
@@ -217,6 +214,8 @@ export async function create(input, actorId) {
     },
     include: INCLUDE,
   });
+  // The materials this BOM names become Item Master items - see itemsFromBom.
+  await itemsFromBom(row.bomLines, actorId);
   return project(row);
 }
 
@@ -260,13 +259,12 @@ export async function update(id, input, actorId) {
      */
     const existing = await prisma.styleBomLine.findMany({
       where: { styleId: id, deletedAt: null },
-      select: { itemCategory: true, accessoryType: true },
+      select: { itemCategory: true },
     });
     const keepCategories = new Set(existing.map((l) => l.itemCategory).filter(Boolean));
-    const keepVarieties = new Set(existing.map((l) => l.accessoryType).filter(Boolean));
 
     for (const [i, line] of synced.entries()) {
-      await validateBomLine(line, i, keepCategories, keepVarieties);
+      await validateBomLine(line, i, keepCategories);
     }
 
     await prisma.$transaction([
@@ -304,6 +302,7 @@ export async function update(id, input, actorId) {
     data: { ...header, updatedById: actorId },
     include: INCLUDE,
   });
+  if (bom !== undefined) await itemsFromBom(row.bomLines, actorId);
   return project(row);
 }
 
@@ -468,7 +467,6 @@ export async function requirementFor(styleId, qty) {
         itemCategory: line.itemCategory,
         subCategory: line.subCategory,
         accessoriesItem: line.accessoriesItem,
-        accessoryType: line.accessoryType,
         description: line.description,
         /* The BOM line's own colour, so a document built from this explosion
            does not have to be told again what the style already says. */

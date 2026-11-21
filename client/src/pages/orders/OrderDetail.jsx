@@ -26,6 +26,7 @@ import OrderForm from './OrderForm.jsx';
 import { fmtDate, fmtDateTime, fmtPctFromFraction } from '../../utils/format.js';
 import TableWrap from '../../components/TableWrap.jsx';
 import { TrailTable } from '../../components/workflow.jsx';
+import { Detail, DetailSection, DetailSections, DocTitle, Figure, Figures } from '../shared/Detail.jsx';
 
 
 const fmtQty = (v) => (v === null || v === undefined ? '-' : Number(v).toLocaleString());
@@ -100,7 +101,11 @@ export default function OrderDetail() {
   return (
     <>
       <PageHeader
-        title={`Order ${order.orderNo}`}
+        title={
+          <DocTitle no={order.orderNo}>
+            <StatusBadge status={order.status} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/orders')}>
@@ -174,38 +179,39 @@ export default function OrderDetail() {
         </Alert>
       )}
 
-      {/* --- Order details ------------------------------------------------- */}
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-body">
-          <div className="form-grid detail-grid">
-            <Detail label="Order No" value={order.orderNo} mono />
-            <Detail label="Order Date" value={fmtDate(order.orderDate)} />
-            <Detail label="Buyer Delivery Date" value={fmtDate(order.buyerDeliveryDate)} />
-            <Detail label="Buyer" value={`${order.buyer?.buyerName} (${order.buyer?.buyerCode})`} />
-            <Detail label="Style No" value={order.style?.styleNo} mono />
-            <Detail label="Item Description" value={order.itemDescription} />
-            <Detail label="Color Code" value={order.colorCode} />
-            <Detail label="Size Group" value={order.sizeGroup} />
-            <Detail label="Currency" value={order.currency} />
-            <Detail label="Ship Mode" value={order.shipMode} />
-            <Detail label="Container No" value={order.containerNo} mono />
-            <Detail label="Bill To" value={order.billTo} className="span-2" />
-            <Detail label="Ship To" value={order.shipTo} className="span-2" />
-            {order.excessJustification && (
-              <Detail label="Excess Justification" value={order.excessJustification} className="span-2" />
-            )}
-            {order.remarks && <Detail label="Remarks" value={order.remarks} className="span-2" />}
-          </div>
+      <Figures>
+        <Figure label="Order qty" value={fmtQty(order.orderQty)} unit="pcs" />
+        <Figure
+          label="Excess"
+          value={order.excessPct != null ? fmtPctFromFraction(order.excessPct) : null}
+          tone={excessPending ? 'warn' : undefined}
+        />
+        <Figure label="Effective qty" value={fmtQty(order.effectiveQty)} unit="pcs" />
+        <Figure label="Order value" value={fmtMoney(order.orderValue)} unit={order.currency} />
+        <Figure label="Buyer delivery" value={fmtDate(order.buyerDeliveryDate)} />
+      </Figures>
 
-          {!editable.canEditStructural && usage.total > 0 && (
-            <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>
-              Quantity, style, buyer, color, size group and excess are locked: this order already
-              has {editable.lockedBy.join(', ')}. Use <strong>Amend</strong> to change them with a
-              recorded reason.
-            </p>
+      <DetailSections>
+        <DetailSection title="Order">
+          <Detail label="Order date" value={fmtDate(order.orderDate)} />
+          <Detail label="Buyer" value={order.buyer?.buyerName} sub={order.buyer?.buyerCode} />
+          <Detail label="Style No" value={order.style?.styleNo} mono />
+          <Detail label="Item description" value={order.itemDescription} />
+          <Detail label="Color code" value={order.colorCode} />
+          <Detail label="Size group" value={order.sizeGroup} />
+          {order.excessJustification && (
+            <Detail label="Excess justification" value={order.excessJustification} className="span-2" />
           )}
-        </div>
-      </div>
+          {order.remarks && <Detail label="Remarks" value={order.remarks} className="span-2" />}
+        </DetailSection>
+        <DetailSection title="Shipping">
+          <Detail label="Currency" value={order.currency} />
+          <Detail label="Ship mode" value={order.shipMode} />
+          <Detail label="Container No" value={order.containerNo} mono />
+          <Detail label="Bill to" value={order.billTo} className="span-2" />
+          <Detail label="Ship to" value={order.shipTo} className="span-2" />
+        </DetailSection>
+      </DetailSections>
 
       {/* --- Commercial ---------------------------------------------------- */}
       <div className="card" style={{ marginBottom: 16 }}>
@@ -264,9 +270,6 @@ export default function OrderDetail() {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
           <span>Material requirement</span>
-          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            from the Style BOM, calculated by the server
-          </span>
         </div>
         <TableWrap>
           <table className="data">
@@ -465,16 +468,6 @@ export default function OrderDetail() {
   );
 }
 
-function Detail({ label, value, mono, className = '' }) {
-  return (
-    <div className={`field ${className}`}>
-      <label>{label}</label>
-      <div className={`detail-value${mono ? ' mono' : ''}`}>
-        {value || <span className="faint">-</span>}
-      </div>
-    </div>
-  );
-}
 
 /**
  * Prices each line and sets the commercial terms. Open after the order's
@@ -673,9 +666,6 @@ function ExcessDecisionDialog({ order, mode, onCancel, onDone }) {
                 onChange={(e) => setPct(e.target.value)}
               />
             </Field>
-            <p className="faint" style={{ fontSize: 12 }}>
-              The new effective quantity is calculated by the server when you approve.
-            </p>
             <CollapsibleField>
               <Field label="Remarks">
                 <TextArea rows={2} value={text} onChange={(e) => setText(e.target.value)} />
@@ -747,8 +737,7 @@ function AmendDialog({ order, onCancel, onDone }) {
       <div className="modal-body">
         <Alert kind="error">{error}</Alert>
         <Alert kind="warning">
-          This order is locked by downstream documents. An amendment records what changed and why,
-          and returns any approved excess to the Director.
+          Locked by downstream documents. An approved excess returns to the Director.
         </Alert>
 
         <Field label="Reason for the amendment" required hint="At least 5 characters.">

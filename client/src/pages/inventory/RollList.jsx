@@ -352,7 +352,6 @@ export default function RollList() {
                     {cols.show('shade') && (
                       <td className="code">
                         {r.shade ?? '-'}
-                        {r.dyeLot && <div className="faint">{r.dyeLot}</div>}
                       </td>
                     )}
                     {cols.show('gsm') && <td>{r.gsm ?? '-'}</td>}

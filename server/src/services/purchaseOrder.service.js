@@ -64,7 +64,7 @@ import prisma from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
 import { OPTIONS_LIMIT, searchFilter } from '../utils/http.js';
 import * as masterLists from './masterList.service.js';
-import { assertAccessoryVariety, assertValueInList } from './masterList.service.js';
+import { assertValueInList } from './masterList.service.js';
 import { nextNumber, peekNumber } from './documentNumber.service.js';
 import * as engine from './approvalEngine.js';
 import { env } from '../config/env.js';
@@ -76,6 +76,10 @@ import { assertRequirement, requirementFor } from '../domain/requirement.js';
 // local `tolerance` holding the resolved fraction, and a module alias that
 // shadowed it would be a trap for the next reader.
 import * as toleranceMaster from './tolerance.service.js';
+import { masterItemFor } from './inventory.service.js';
+
+/** The columns that say WHAT a purchase order line buys - its Item Master item. */
+const PO_ITEM_IDENTITY = ['item', 'subCategory', 'accessoriesItem', 'colorCode', 'gsm', 'count', 'uom'];
 
 export const SORTABLE = [
   'poId',
@@ -95,7 +99,7 @@ export const SORTABLE = [
   'createdAt',
 ];
 
-const SEARCH = ['poId', 'item', 'subCategory', 'accessoriesItem', 'accessoryType', 'size', 'hsnCode', 'containerNo', 'remarks', 'address'];
+const SEARCH = ['poId', 'item', 'subCategory', 'accessoriesItem', 'size', 'hsnCode', 'containerNo', 'remarks', 'address'];
 
 const D = (v) => new Prisma.Decimal(v ?? 0);
 const ZERO = D(0);
@@ -185,7 +189,6 @@ const INCLUDE = {
       item: true,
       subCategory: true,
       accessoriesItem: true,
-      accessoryType: true,
       uom: true,
       qty: true,
       rateQuoted: true,
@@ -442,19 +445,6 @@ async function validateDropdowns(data, existing = null) {
       field: 'subCategory',
       allow: existing?.subCategory && existing.item === item ? [existing.subCategory] : null,
     });
-  }
-
-  /*
-   * The variety must be a listed one that belongs to the item. On an edit the
-   * value the row already holds is kept even if it is not in the list - the
-   * free text typed before varieties were a dropdown.
-   */
-  if (data.accessoryType !== undefined) {
-    await assertAccessoryVariety(
-      data.accessoriesItem !== undefined ? data.accessoriesItem : existing?.accessoriesItem,
-      data.accessoryType,
-      { allow: existing?.accessoryType ? [existing.accessoryType] : null },
-    );
   }
 }
 
@@ -1017,7 +1007,7 @@ export async function listDocuments(query) {
           orderBy: { lineNo: 'asc' },
           select: {
             id: true, poId: true, lineNo: true, item: true, subCategory: true,
-            accessoriesItem: true, accessoryType: true, uom: true, orderQty: true,
+            accessoriesItem: true, uom: true, orderQty: true,
             receivedQty: true, rate: true, amount: true, status: true, approvalStatus: true,
             workflowState: true, orderId: true, styleId: true, containerNo: true,
           },
@@ -1330,7 +1320,7 @@ async function createDocumentInternal(input, actorId) {
     // Two sizes of one material are two lines, not a duplicate - and nor are
     // the same material for two different containers, which is two separate
     // deliveries the vendor has to make.
-    [l.item, l.subCategory ?? '', l.accessoriesItem ?? '', l.accessoryType ?? '', l.size ?? '', l.colorCode ?? '',
+    [l.item, l.subCategory ?? '', l.accessoriesItem ?? '', l.size ?? '', l.colorCode ?? '',
       l.uom, l.orderId ?? input.orderId ?? '', l.styleId ?? '',
       l.containerNo ?? input.containerNo ?? ''].join('|'),
   );
@@ -1425,6 +1415,9 @@ async function createDocumentInternal(input, actorId) {
  */
 async function prepareLine(input, { vendor, poDate }) {
   await validateDropdowns(input);
+  // The item has to be one the Item Master holds - the PO screen picks it
+  // from there, and the GRN against this line will receive into it.
+  await masterItemFor(input);
 
   const order = await resolveOrder(input.orderId);
   const quotation = await resolveQuotation(input.quotationId, vendor.id);
@@ -1524,7 +1517,6 @@ async function writeLine(tx, ctx, { header, lineNo, actorId }) {
       item: input.item,
       subCategory: input.subCategory ?? null,
       accessoriesItem: input.accessoriesItem ?? null,
-      accessoryType: input.accessoryType ?? null,
       size: input.size ?? null,
       excessAllowed: D(input.excessAllowed ?? 0),
       vendorId: vendor.id,
@@ -1753,7 +1745,6 @@ export async function printDocument(headerId) {
       item: l.item,
       subCategory: l.subCategory,
       accessoriesItem: l.accessoriesItem,
-      accessoryType: l.accessoryType,
       size: l.size,
       colorCode: l.colorCode,
       gsm: l.gsm,
@@ -1769,7 +1760,7 @@ export async function printDocument(headerId) {
        * accessories on this form and fabric on the other; a description that
        * differed between them would read as a difference in the goods.
        */
-      description: [l.item, l.subCategory, l.accessoriesItem, l.accessoryType,
+      description: [l.item, l.subCategory, l.accessoriesItem,
         l.size ? `Size ${l.size}` : null, l.content, l.gsm, l.count, l.colorCode]
         .filter(Boolean)
         .join(' / '),
@@ -1865,6 +1856,13 @@ export async function update(id, input, actorId) {
   }
 
   await validateDropdowns(input, existing);
+
+  // An edit that changes what is being bought must still name a master item.
+  if (PO_ITEM_IDENTITY.some((k) => input[k] !== undefined)) {
+    await masterItemFor(
+      Object.fromEntries(PO_ITEM_IDENTITY.map((k) => [k, input[k] !== undefined ? input[k] : existing[k]])),
+    );
+  }
 
   const vendorId = input.vendorId ?? existing.vendorId;
   const vendor = await resolveVendor(vendorId);
@@ -1969,7 +1967,6 @@ export async function update(id, input, actorId) {
       ...(input.item !== undefined ? { item: input.item } : {}),
       ...(input.subCategory !== undefined ? { subCategory: input.subCategory } : {}),
       ...(input.accessoriesItem !== undefined ? { accessoriesItem: input.accessoriesItem } : {}),
-      ...(input.accessoryType !== undefined ? { accessoryType: input.accessoryType } : {}),
       ...(input.size !== undefined ? { size: input.size } : {}),
       ...(input.excessAllowed !== undefined ? { excessAllowed: D(input.excessAllowed) } : {}),
       ...(input.vendorId !== undefined ? { vendorId: input.vendorId } : {}),
@@ -2569,9 +2566,8 @@ export async function printView(id) {
       item: po.item,
       subCategory: po.subCategory,
       accessoriesItem: po.accessoriesItem,
-      accessoryType: po.accessoryType,
       size: po.size,
-      description: [po.item, po.subCategory, po.accessoriesItem, po.accessoryType,
+      description: [po.item, po.subCategory, po.accessoriesItem,
         po.size ? `Size ${po.size}` : null, po.content, po.gsm, po.count, po.colorCode]
         .filter(Boolean)
         .join(' / '),
@@ -2718,7 +2714,6 @@ export async function options({ vendorId, orderId, approvedOnly, openOnly } = {}
       item: true,
       subCategory: true,
       accessoriesItem: true,
-      accessoryType: true,
       size: true,
       uom: true,
       orderQty: true,

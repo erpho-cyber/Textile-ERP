@@ -182,7 +182,7 @@ async function stockValuationReport(q) {
       item: {
         select: {
           itemCode: true, description: true, itemCategory: true, subCategory: true,
-          accessoriesItem: true, accessoryType: true, colorCode: true, uom: true,
+          accessoriesItem: true, colorCode: true, uom: true,
         },
       },
     },

@@ -1,7 +1,9 @@
 import * as service from '../services/report.service.js';
+import { grnTrail as grnTrailOf } from '../services/reports.fabricTrail.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler, ok } from '../utils/http.js';
-import { istIsoDate } from '../utils/dates.js';
+import { istDate, istIsoDate } from '../utils/dates.js';
+import { toXlsx } from '../utils/xlsx.js';
 
 /**
  * A UTF-8 byte-order mark on the CSV.
@@ -65,19 +67,50 @@ export const requireReportPermission = (req, _res, next) => {
  */
 const withCaller = (req) => ({ ...req.query, can: (code) => req.auth.has(code) });
 
-export const run = asyncHandler(async (req, res) =>
-  ok(res, await service.run(req.params.key, withCaller(req))),
-);
+/** Whose run this is, for the one-minute report cache - see report.service.js. */
+const callerOf = (req) => ({ userId: req.auth.userId, fresh: req.query.fresh === '1' });
+
+export const run = asyncHandler(async (req, res) => {
+  const report = await service.run(req.params.key, withCaller(req), callerOf(req));
+  if (report.cached) res.locals.timingNote = 'cached';
+  return ok(res, report);
+});
+
+/** One GRN: what came in on it, and its trail in short. */
+export const grnTrail = asyncHandler(async (req, res) => ok(res, await grnTrailOf(req.params.id)));
 
 /** The same report, as a CSV download. */
 export const csv = asyncHandler(async (req, res) => {
   // `runForExport`, not `run`: an export is the whole report, never a page of
   // it. The screen pages; the file does not.
-  const report = await service.runForExport(req.params.key, withCaller(req));
+  const report = await service.runForExport(req.params.key, withCaller(req), callerOf(req));
   const stamp = istIsoDate();
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${req.params.key}-${stamp}.csv"`);
   // A BOM, so Excel opens the file as UTF-8 rather than mangling vendor names.
   return res.send(BOM + service.toCsv(report));
+});
+
+/**
+ * The same report as an Excel workbook: real number and date cells, a frozen
+ * and filterable header row, and the title and period above it - see
+ * utils/xlsx.js. The whole report, like the CSV.
+ */
+export const xlsx = asyncHandler(async (req, res) => {
+  const report = await service.runForExport(req.params.key, withCaller(req), callerOf(req));
+  const { dateFrom, dateTo } = req.query;
+  const period =
+    dateFrom || dateTo
+      ? `${dateFrom ? istDate(dateFrom) : 'From the start'} to ${dateTo ? istDate(dateTo) : 'today'}`
+      : 'All dates';
+  const body = toXlsx({
+    columns: report.columns,
+    rows: report.rows,
+    title: report.title,
+    subtitle: `${period} · ${report.rowCount} rows · generated ${istDate(new Date())}`,
+  });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${req.params.key}-${istIsoDate()}.xlsx"`);
+  return res.send(body);
 });

@@ -20,6 +20,8 @@ export const summary = asyncHandler(async (req, res) => ok(res, await service.su
 
 export const nextNo = asyncHandler(async (_req, res) => ok(res, await service.nextReceiptNo()));
 
+export const openFabric = asyncHandler(async (req, res) => ok(res, await service.openFabricIssues(req.query)));
+
 export const create = asyncHandler(async (req, res) =>
   ok(res, await service.create(req.body, actor(req)), 201),
 );

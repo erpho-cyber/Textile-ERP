@@ -43,6 +43,10 @@ import { PRODUCTION_REPORTS } from './reports.production.js';
 import { FINISHING_REPORTS } from './reports.finishing.js';
 import { VENDOR_REPORTS } from './reports.vendor.js';
 import { COST_REPORTS } from './reports.cost.js';
+import { STOCK_LEDGER_REPORTS } from './reports.stockLedger.js';
+import { FULFILMENT_REPORTS } from './reports.fulfilment.js';
+import { FABRIC_TRAIL_REPORTS } from './reports.fabricTrail.js';
+import { FABRIC_ISSUE_REPORTS } from './reports.fabricIssue.js';
 
 // ===========================================================================
 //  THE REPORTS
@@ -100,7 +104,36 @@ export const REPORTS = {
 
   // Stock and cost analysis: items below their reorder level.
   ...COST_REPORTS,
+
+  // The Inventory category of the Reports Center - docs/INVENTORY-REPORTS.md.
+  // Inventory Summary, Stock Movement, Inventory Adjustments.
+  ...STOCK_LEDGER_REPORTS,
+  // Packing History, Shipment Details.
+  ...FULFILMENT_REPORTS,
+  // Fabric Stage-wise, GRN Audit Trail, Dyeing Ledger, Fabric Mapping.
+  ...FABRIC_TRAIL_REPORTS,
+  // Fabric Issue Register - challan-wise, cutting and dyeing.
+  ...FABRIC_ISSUE_REPORTS,
 };
+
+/**
+ * Reports that are not listed in the Reports Center.
+ *
+ * The inventory reports they were are replaced there by the ones above, but
+ * each still drives a screen of its own - Stock Details, Inventory Analysis,
+ * Cost Analysis, Vendor Performance - which runs it from this registry. So
+ * they stay registered, permission-checked and exportable, and the catalogue
+ * marks them `listed: false` for the Reports Center to leave out.
+ */
+export const UNLISTED = new Set([
+  'stock-by-stage',
+  'stock-by-product',
+  'stock-by-sku',
+  'stock-valuation',
+  'supplier-stock',
+  'supplier-yield',
+  'below-reorder',
+]);
 
 // ===========================================================================
 //  THE CATALOGUE
@@ -127,6 +160,12 @@ export function catalogue(has, category) {
       category: r.category,
       filters: r.filters,
       columns: r.columns,
+      tiles: r.tiles ?? [],
+      // What the date range filters on - "GRN date", "Shipment date".
+      dateLabel: r.dateLabel ?? null,
+      // Days the screen's date range starts on when none is given.
+      defaultDays: r.defaultDays ?? null,
+      listed: !UNLISTED.has(key),
     }));
 }
 
@@ -156,7 +195,7 @@ export function descriptorFor(key) {
 const HARD_CAP = 5000;
 
 /** Rows on a page of a report, and the most anybody may ask for at once. */
-const DEFAULT_PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 500;
 
 /**
@@ -255,8 +294,68 @@ async function assemble(key, query) {
  * report would be a spreadsheet somebody reconciles against and finds short,
  * with nothing on the file to say why.
  */
-export async function runForExport(key, query) {
-  return assemble(key, query);
+export async function runForExport(key, query, caller) {
+  return (await cachedAssemble(key, query, caller)).report;
+}
+
+// ===========================================================================
+//  A FINISHED REPORT IS KEPT FOR A MINUTE
+// ===========================================================================
+//
+//  Page 2, a different page size, the CSV of what is on screen - each of those
+//  asked for the whole report to be assembled again, because the totals are of
+//  the whole report (see `run` below). Now the assembled report is kept for
+//  REPORT_CACHE_MS, per user and per filter set, and those requests only cut
+//  a different page out of it.
+//
+//  Per user, so a report that reads registers by the caller's own permissions
+//  (`can`) is never handed to someone who may see less. Opening a report asks
+//  for `fresh`, so a document posted a moment ago is in it; only paging and
+//  exporting within the minute reuse it. Changing a filter is a different set,
+//  so it always runs.
+
+const REPORT_CACHE_MS = Number(process.env.REPORT_CACHE_MS) || 60_000;
+const REPORT_CACHE_MAX = 100;
+const cache = new Map();
+
+/** What makes two runs the same report: who, which report, which filters. */
+export function cacheKeyOf(key, query, userId) {
+  // eslint-disable-next-line no-unused-vars
+  const { page, pageSize, can, fresh, ...filters } = query ?? {};
+  const pairs = Object.keys(filters)
+    .sort()
+    .map((k) => [k, filters[k]]);
+  return JSON.stringify([key, userId ?? null, pairs]);
+}
+
+async function cachedAssemble(key, query, { userId, fresh } = {}) {
+  const now = Date.now();
+  for (const [k, v] of cache) if (v.expires <= now) cache.delete(k);
+
+  const { fresh: _f, ...clean } = query ?? {};
+  // No user, no cache: the run cannot be told apart from anyone else's.
+  if (!userId) return { report: await assemble(key, clean), cached: false };
+
+  const ck = cacheKeyOf(key, query, userId);
+  const hit = !fresh && cache.get(ck);
+  if (hit) return { report: await hit.promise, cached: true };
+
+  // The promise is kept, not the result, so two requests arriving together
+  // (the page and its export) share one run instead of racing two.
+  const promise = assemble(key, clean);
+  cache.set(ck, { promise, expires: now + REPORT_CACHE_MS });
+  while (cache.size > REPORT_CACHE_MAX) cache.delete(cache.keys().next().value);
+  try {
+    return { report: await promise, cached: false };
+  } catch (err) {
+    if (cache.get(ck)?.promise === promise) cache.delete(ck);
+    throw err;
+  }
+}
+
+/** Empties the cache - for tests. */
+export function clearReportCache() {
+  cache.clear();
 }
 
 /**
@@ -299,8 +398,8 @@ export function pageOf(rows, { page: wantPage, pageSize: wantSize } = {}) {
   };
 }
 
-export async function run(key, query) {
-  const full = await assemble(key, query);
+export async function run(key, query, caller) {
+  const { report: full, cached } = await cachedAssemble(key, query, caller);
   const { rows, meta } = pageOf(full.rows, query);
 
   return {
@@ -308,6 +407,7 @@ export async function run(key, query) {
     /** One page. `rowCount` and `totals` above still cover the whole report. */
     rows,
     meta,
+    cached,
   };
 }
 

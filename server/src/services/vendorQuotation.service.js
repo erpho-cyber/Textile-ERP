@@ -30,7 +30,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
 import { OPTIONS_LIMIT, searchFilter } from '../utils/http.js';
-import { assertAccessoryVariety, assertValueInList } from './masterList.service.js';
+import { assertValueInList } from './masterList.service.js';
 import { nextNumber } from './documentNumber.service.js';
 import * as engine from './approvalEngine.js';
 import { documentStatus, duplicateMaterial, lineNumber } from '../domain/documentLines.js';
@@ -47,7 +47,7 @@ export const SORTABLE = [
   'createdAt',
 ];
 
-const SEARCH = ['quotationNo', 'item', 'subCategory', 'accessoriesItem', 'accessoryType', 'remarks'];
+const SEARCH = ['quotationNo', 'item', 'subCategory', 'accessoriesItem', 'remarks'];
 
 /** Filtering the line list down to one document. */
 const byHeader = (headerId) => (headerId ? { headerId } : {});
@@ -134,19 +134,6 @@ async function validateDropdowns(data, existing = null) {
   }
   if (data.accessoriesItem !== undefined) {
     await assertValueInList('AccessoriesItem', data.accessoriesItem, { field: 'accessoriesItem' });
-  }
-
-  /*
-   * The variety must be a listed one that belongs to the item. On an edit the
-   * value the row already holds is kept even if it is not in the list - the
-   * free text typed before varieties were a dropdown.
-   */
-  if (data.accessoryType !== undefined) {
-    await assertAccessoryVariety(
-      data.accessoriesItem !== undefined ? data.accessoriesItem : existing?.accessoriesItem,
-      data.accessoryType,
-      { allow: existing?.accessoryType ? [existing.accessoryType] : null },
-    );
   }
 }
 
@@ -363,7 +350,7 @@ async function createDocumentInternal(input, actorId) {
   for (const line of input.lines) await validateDropdowns(line);
 
   const dup = duplicateMaterial(input.lines, (l) =>
-    [l.item, l.subCategory ?? '', l.accessoriesItem ?? '', l.accessoryType ?? '', l.uom].join('|'),
+    [l.item, l.subCategory ?? '', l.accessoriesItem ?? '', l.uom].join('|'),
   );
   if (dup) {
     throw ApiError.badRequest(
@@ -442,7 +429,6 @@ async function createLine(tx, input, { header, lineNo, vendor, order, authorised
       item: input.item,
       subCategory: input.subCategory ?? null,
       accessoriesItem: input.accessoriesItem ?? null,
-      accessoryType: input.accessoryType ?? null,
       vendorId: vendor.id,
       rateQuoted: D(input.rateQuoted),
       uom: input.uom,
@@ -557,7 +543,6 @@ export async function update(id, input, actorId) {
       ...(input.item !== undefined ? { item: input.item } : {}),
       ...(input.subCategory !== undefined ? { subCategory: input.subCategory } : {}),
       ...(input.accessoriesItem !== undefined ? { accessoriesItem: input.accessoriesItem } : {}),
-      ...(input.accessoryType !== undefined ? { accessoryType: input.accessoryType } : {}),
       ...(input.vendorId !== undefined ? { vendorId: input.vendorId } : {}),
       ...(input.uom !== undefined ? { uom: input.uom } : {}),
       ...(input.authorisedBy !== undefined ? { authorisedBy: input.authorisedBy } : {}),
@@ -880,7 +865,6 @@ export async function options({ orderId, vendorId, approvedOnly } = {}) {
       item: true,
       subCategory: true,
       accessoriesItem: true,
-      accessoryType: true,
       uom: true,
       qty: true,
       rateQuoted: true,

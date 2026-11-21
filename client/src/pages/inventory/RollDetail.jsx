@@ -32,7 +32,7 @@ import {
   TextArea,
   TextInput,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid, TraceChain } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, DocTitle, Figure, Figures, TraceChain } from '../shared/Detail.jsx';
 import { fmtDate, fmtEnum, fmtNum } from '../../utils/format.js';
 import TableWrap from '../../components/TableWrap.jsx';
 
@@ -94,7 +94,13 @@ export default function RollDetail() {
   return (
     <>
       <PageHeader
-        title={`Roll ${roll.rollNo}`}
+        title={
+          <DocTitle
+            no={roll.rollNo}
+            badge={roll.isHeld ? 'Held' : fmtEnum(roll.stage)}
+            badgeKind={roll.isHeld ? 'rejected' : 'info'}
+          />
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/inventory/rolls')}>
@@ -143,7 +149,7 @@ export default function RollDetail() {
 
       {roll.isHeld && (
         <Alert kind="error">
-          <strong>This roll is held.</strong> {roll.remarks ?? 'It cannot be issued until the hold is lifted.'}
+          <strong>This roll is held.</strong> {roll.remarks}
         </Alert>
       )}
 
@@ -152,11 +158,6 @@ export default function RollDetail() {
         title="Where this roll came from"
         chain={chain.breadcrumb.join(' ← ')}
         complete={chain.complete}
-        incompleteNote={
-          !chain.complete
-            ? 'This roll is not linked all the way back to a buyer order. Rolls seeded from the workbook sometimes are not, because the sheet did not record it.'
-            : null
-        }
         links={[
           chain.order && {
             label: 'Buyer Order',
@@ -182,11 +183,17 @@ export default function RollDetail() {
         ].filter(Boolean)}
       />
 
+      <Figures>
+        <Figure label="Received" value={fmtNum(roll.receivedQty)} unit={roll.uom} />
+        <Figure label="Balance" value={fmtNum(roll.balanceQty)} unit={roll.uom} />
+        <Figure label="Rate" value={roll.rate ? fmtNum(roll.rate, { decimals: 4 }) : null} />
+        <Figure label="Location" value={roll.location} />
+      </Figures>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">Fabric characteristics</div>
         <div className="card-body">
           <DetailGrid>
-            <Detail label="Roll No" value={roll.rollNo} mono />
             <Detail label="Fabric name" value={chain.characteristics.fabricName} />
             <Detail label="Color" value={chain.characteristics.colorCode} />
             <Detail label="Content" value={chain.characteristics.content} />
@@ -197,22 +204,18 @@ export default function RollDetail() {
               value={chain.characteristics.width ? fmtNum(chain.characteristics.width) : null}
             />
             <Detail label="GSM" value={chain.characteristics.gsm} />
-            <Detail label="UOM" value={chain.characteristics.uom} />
-            <Detail label="Rate" value={roll.rate ? fmtNum(roll.rate, { decimals: 4 }) : null} />
             <Detail
               label="Stock item"
               value={roll.inventoryItem?.itemCode}
               sub={roll.inventoryItem?.description}
               mono
             />
-            <Detail label="Location" value={roll.location} />
             <Detail
               label="Shade"
               value={roll.shade}
               sub={roll.shadeMarkedByName ? `graded by ${roll.shadeMarkedByName} ${fmtDate(roll.shadeMarkedAt)}` : undefined}
               mono
             />
-            <Detail label="Dye lot" value={roll.dyeLot} mono />
             {roll.remarks && <Detail label="Remarks" value={roll.remarks} className="span-2" />}
           </DetailGrid>
         </div>
@@ -226,24 +229,15 @@ export default function RollDetail() {
         </div>
         <div className="card-body">
           {!roll.inspectionStatus && (
-            <p className="muted" style={{ margin: 0 }}>
-              Not asked of this roll - it was not received on a GRN, or was received before inward
-              inspection was recorded. It can still be inspected.
-            </p>
+            <p className="muted" style={{ margin: 0 }}>Not inspected.</p>
           )}
           {roll.inspectionStatus === 'PENDING' && (
-            <p className="muted" style={{ margin: 0 }}>
-              Waiting for inspection since it was received. It can be issued meanwhile; inspection
-              records what was found and does not hold the roll.
-            </p>
+            <p className="muted" style={{ margin: 0 }}>Waiting for inspection.</p>
           )}
           {(roll.inspectionStatus === 'PASSED' || roll.inspectionStatus === 'FAILED') && (
             <>
               {roll.inspectionStatus === 'FAILED' && (
-                <Alert kind="warning">
-                  Inspection failed this roll. If it should not be used, raise a Fabric Scrutiny so
-                  the Director can decide to rework or reject it - inspection alone does not hold it.
-                </Alert>
+                <Alert kind="warning">Inspection failed this roll.</Alert>
               )}
               <DetailGrid>
                 <Detail label="Billed" value={`${fmtNum(roll.receivedQty)} ${roll.uom}`} />
@@ -288,14 +282,9 @@ export default function RollDetail() {
       <div className="card">
         <div className="card-header">
           <span>Issue history</span>
-          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            every movement this roll has been part of
-          </span>
         </div>
         {movements.length === 0 ? (
-          <div className="card-body muted">
-            Nothing has moved against this roll since it was received.
-          </div>
+          <div className="card-body muted">No movements since receipt.</div>
         ) : (
           <TableWrap>
             <table className="data">
@@ -390,7 +379,6 @@ export default function RollDetail() {
  */
 function ShadeDialog({ roll, onCancel, onDone }) {
   const [shade, setShade] = useState(roll.shade ?? '');
-  const [dyeLot, setDyeLot] = useState(roll.dyeLot ?? '');
   const [remarks, setRemarks] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -399,8 +387,8 @@ function ShadeDialog({ roll, onCancel, onDone }) {
     setBusy(true);
     setError('');
     try {
-      await invApi.markRollShade(roll.id, { shade, dyeLot, remarks: remarks || undefined });
-      onDone(`${roll.rollNo} graded${shade ? ` shade ${shade.toUpperCase()}` : ''}${dyeLot ? `, lot ${dyeLot.toUpperCase()}` : ''}.`);
+      await invApi.markRollShade(roll.id, { shade, remarks: remarks || undefined });
+      onDone(`${roll.rollNo} graded${shade ? ` shade ${shade}` : ''}.`);
     } catch (e) {
       setError(e.message);
       setBusy(false);
@@ -425,15 +413,8 @@ function ShadeDialog({ roll, onCancel, onDone }) {
     >
       <div className="modal-body">
         <Alert kind="error">{error}</Alert>
-        <p style={{ marginTop: 0 }}>
-          Panels of one bag must come from one shade and dye lot. A cutting line started on one
-          shade refuses a roll of another unless a reason is given.
-        </p>
-        <Field label="Shade band" hint='e.g. "A", "B", "S1". Leave blank if not graded.'>
-          <TextInput value={shade} maxLength={20} onChange={(e) => setShade(e.target.value)} />
-        </Field>
-        <Field label="Dye lot" hint="The dye house's batch number.">
-          <TextInput value={dyeLot} maxLength={40} onChange={(e) => setDyeLot(e.target.value)} />
+        <Field label="Shade">
+          <MasterSelect listCode="ColorCode" aria-label="Shade" value={shade} currentValue={roll.shade} onChange={(e) => setShade(e.target.value)} />
         </Field>
         <Field label="How it was judged">
           <TextArea rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} />
@@ -571,10 +552,6 @@ function RelocateDialog({ roll, onCancel, onDone }) {
     >
       <div className="modal-body">
         <Alert kind="error">{error}</Alert>
-        <p style={{ marginTop: 0 }}>
-          This records where the roll physically sits. It does not move stock between locations in
-          the ledger. That only happens when a document moves it.
-        </p>
         <Field label="New location" required>
           <MasterSelect
             listCode="StockLocation"

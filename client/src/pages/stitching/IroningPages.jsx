@@ -44,7 +44,7 @@ import {
   TextInput,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, Figure, Figures } from '../shared/Detail.jsx';
 import { fmtDate, fmtDateTime, fmtNum, fmtOrder, fmtOrderStyle } from '../../utils/format.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
@@ -317,10 +317,6 @@ function SentToAlteration() {
   if (!rows) return <Spinner label="Loading" />;
   return (
     <>
-      <p className="hint" style={{ marginTop: 0 }}>
-        Pieces rejected at ironing go to the Alteration Unit as a bag with the reason “Ironing damage”. What it
-        cannot repair goes into the Rejected Register.
-      </p>
       {rows.length === 0 ? (
         <EmptyState title="Nothing sent to the Alteration Unit" />
       ) : (
@@ -427,7 +423,18 @@ export function IroningDetail() {
         }
       />
       {banner && <Alert kind={banner.kind} onDismiss={() => setBanner(null)}>{banner.text}</Alert>}
-      {undecided > 0 && <Alert kind="warning">{n0(undecided)} damaged pieces on this entry still need a decision - re-iron or reject.</Alert>}
+      {undecided > 0 && <Alert kind="warning">{n0(undecided)} damaged pieces need a decision.</Alert>}
+
+      <Figures>
+        <Figure label="Received" value={n0(row.pcsReceived)} unit="pcs" />
+        <Figure label="Ironed" value={n0(row.pcsIroned)} unit="pcs" />
+        <Figure
+          label="Damaged"
+          value={n0(row.pcsDamaged)}
+          unit="pcs"
+          tone={undecided > 0 ? 'bad' : num(row.pcsDamaged) > 0 ? 'warn' : undefined}
+        />
+      </Figures>
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">The entry</div>
@@ -439,12 +446,10 @@ export function IroningDetail() {
             <Detail label="Source" value={row.sourceLabel ?? SOURCE_LABEL[row.source]} />
             {row.fromUnit && <Detail label="From unit" value={row.fromUnit} />}
             <Detail label="Ironer" value={row.ironer?.empName} sub={row.ironer?.empId} showEmpty />
-            <Detail label="Pcs received for ironing" value={n0(row.pcsReceived)} showEmpty />
-            <Detail label="Pcs ironed" value={n0(row.pcsIroned)} showEmpty />
-            <Detail label="Pcs damaged in ironing" value={n0(row.pcsDamaged)} sub={row.damageType} showEmpty />
+            {row.damageType && <Detail label="Damage type" value={row.damageType} />}
             {num(row.pcsDamaged) > 0 && (
               <>
-                <Detail label="Re-iron" value={n0(row.pcsReIroned)} sub="Back into the balance" showEmpty />
+                <Detail label="Re-iron" value={n0(row.pcsReIroned)} showEmpty />
                 <Detail
                   label="Rejected"
                   value={n0(row.pcsRejected)}
@@ -470,9 +475,9 @@ export function IroningDetail() {
               {row.fromUnit && <Detail label="Out for printing" value={n0(f.outForPrinting)} showEmpty />}
               <Detail label={row.fromUnit ? 'Still at the unit' : 'Still to receive'} value={n0(f.availableToReceive)} showEmpty />
               <Detail label="Received at ironing" value={n0(f.receivedAtIroning)} showEmpty />
-              <Detail label="Balance at ironing" value={<strong>{n0(f.balance)}</strong>} sub="Received - ironed - damaged + re-iron" showEmpty />
+              <Detail label="Balance at ironing" value={<strong>{n0(f.balance)}</strong>} showEmpty />
               <Detail label="Damage to decide" value={n0(f.undecided)} showEmpty />
-              <Detail label="Ironed, waiting for External QC" value={n0(row.position.finishing?.waitingForQc)} sub="The whole order and style" showEmpty />
+              <Detail label="Ironed, waiting for External QC" value={n0(row.position.finishing?.waitingForQc)} showEmpty />
             </DetailGrid>
             {row.position.challans.length > 0 && (
               <TableWrap>

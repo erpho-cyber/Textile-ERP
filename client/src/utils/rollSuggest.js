@@ -52,10 +52,10 @@ export function suggestRolls(rolls, line, maxRolls = 30) {
   );
   if (!candidates.length) return none;
 
-  // Group by shade and dye lot, each group in rack order.
+  // Group by shade, each group in rack order.
   const groups = new Map();
   for (const r of candidates) {
-    const key = `${norm(r.shade)}|${norm(r.dyeLot)}`;
+    const key = norm(r.shade);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(r);
   }

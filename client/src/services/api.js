@@ -283,8 +283,14 @@ export class ApiClientError extends Error {
 const OPTIONS_TTL_MS = 5 * 60_000;
 const optionsCache = new Map(); // key -> { at, promise }
 
+/*
+ * The report catalogue (`GET /reports`) is cached the same way. It is the list
+ * of report definitions this role may run - fixed in code, changing only with
+ * a deploy or a role change - and the Reports screen used to wait on it, a
+ * full round trip, every time it was opened.
+ */
 const isOptionsLookup = (config) =>
-  (config.method ?? 'get').toLowerCase() === 'get' && /\/options$/.test(config.url ?? '');
+  (config.method ?? 'get').toLowerCase() === 'get' && /(\/options|^\/reports)$/.test(config.url ?? '');
 
 /** Empties the dropdown cache. Called on sign-out; writes do it themselves. */
 export function clearRequestCache() {

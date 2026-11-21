@@ -229,7 +229,7 @@ export default function ColourwayGrid({ grid, onChange, currency, disabled }) {
 
       {problem && total > 0 && <p className="hint" style={{ color: 'var(--danger)' }}>{problem}</p>}
       <p className="hint">
-        Each filled cell becomes one order line. The order quantity is the total, {total.toLocaleString('en-IN')} pieces.
+        Total {total.toLocaleString('en-IN')} pcs
       </p>
     </div>
   );

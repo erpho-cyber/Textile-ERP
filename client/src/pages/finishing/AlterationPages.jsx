@@ -42,7 +42,7 @@ import {
   TextInput,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, Figure, Figures } from '../shared/Detail.jsx';
 import { fmtDate, fmtDateTime, fmtNum, fmtOrder, fmtOrderStyle } from '../../utils/format.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
@@ -372,6 +372,17 @@ export function AlterationEntryDetail() {
       />
       {banner && <Alert kind={banner.kind} onDismiss={() => setBanner(null)}>{banner.text}</Alert>}
 
+      <Figures>
+        <Figure label="Altered / cleaned" value={n0(row.pcsAltered)} unit="pcs" />
+        <Figure
+          label="Not repairable"
+          value={n0(row.pcsNotRepairable)}
+          unit="pcs"
+          tone={Number(row.pcsNotRepairable) > 0 ? 'bad' : undefined}
+        />
+        {bag && <Figure label="Bag balance" value={n0(bag.balance)} unit="pcs" />}
+      </Figures>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">What was done</div>
         <div className="card-body">
@@ -380,14 +391,13 @@ export function AlterationEntryDetail() {
             <Detail label="Order No" value={row.order ? <Link to={`/orders/${row.order.id}`}>{row.order.orderNo}</Link> : '-'} sub={row.order?.buyer?.buyerName} />
             <Detail label="Style" value={row.style?.styleNo} mono />
             <Detail label="Alteration staff" value={row.staff?.empName} sub={row.staff?.empId} />
-            <Detail label="Pcs altered / cleaned" value={<strong>{n0(row.pcsAltered)}</strong>} sub="Back to Ironing, then External QC again" showEmpty />
-            <Detail
-              label="Pcs not repairable"
-              value={n0(row.pcsNotRepairable)}
-              sub={row.rejected ? <Link to="/rejected-register">In the Rejected Register - {row.rejected.reason}</Link> : null}
-              showEmpty
-            />
-            {row.notRepairableReason && <Detail label="Why it cannot be repaired" value={row.notRepairableReason} />}
+            {row.notRepairableReason && <Detail label="Not repairable because" value={row.notRepairableReason} />}
+            {row.rejected && (
+              <Detail
+                label="Rejected Register"
+                value={<Link to="/rejected-register">{row.rejected.reason}</Link>}
+              />
+            )}
             <Detail label="Recorded by" value={row.recordedByName} sub={fmtDateTime(row.updatedAt)} />
             {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
           </DetailGrid>

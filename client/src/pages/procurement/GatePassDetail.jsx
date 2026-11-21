@@ -16,6 +16,7 @@ import {
   CollapsibleField,
   ConfirmDialog,
   Field,
+  MasterSelect,
   Modal,
   PageHeader,
   Spinner,
@@ -24,7 +25,7 @@ import {
   TextInput,
 } from '../../components/ui.jsx';
 
-import { Detail, DetailGrid, TraceChain } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, DetailSection, DetailSections, DocTitle, TraceChain } from '../shared/Detail.jsx';
 import { QtyStepper } from '../../components/mobile.jsx';
 import { fmtDate, fmtDateTime, fmtEnum, fmtMoney, fmtNum } from '../../utils/format.js';
 import RollImport, { rollsTotal } from '../../components/RollImport.jsx';
@@ -94,7 +95,11 @@ export default function GatePassDetail() {
   return (
     <>
       <PageHeader
-        title={`${gp.type === 'INWARD' ? 'Inward' : 'Outward'} Gate Pass ${gp.gatePassNo}`}
+        title={
+          <DocTitle no={gp.gatePassNo} badge={gp.type === 'INWARD' ? 'Inward' : 'Outward'}>
+            <StatusBadge status={gp.status} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/gate-passes')}>
@@ -137,10 +142,8 @@ export default function GatePassDetail() {
       */}
       {!gp.linkedDocNo && (
         <Alert kind="warning">
-          <strong>Not allocated.</strong> This delivery was recorded at the gate from{' '}
-          {gp.partyName}
-          {gp.movementTime && ` at ${fmtDateTime(gp.movementTime)}`}, but has not been matched to a
-          purchase order or job work yet. It cannot be cleared until it is.
+          <strong>Not allocated.</strong> {gp.partyName}
+          {gp.movementTime && `, ${fmtDateTime(gp.movementTime)}`}
           {canAllocate && (
             <span className="row" style={{ marginTop: 8 }}>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => setAllocating(true)}>
@@ -153,7 +156,7 @@ export default function GatePassDetail() {
 
       {gp.status === 'PENDING' && gp.linkedDocNo && (
         <Alert kind="warning">
-          This pass has not been cleared. The goods have not been confirmed as counted.
+          Not cleared.
           {canClear && (
             <span className="row" style={{ marginTop: 8 }}>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => setClearing(true)}>
@@ -193,34 +196,23 @@ export default function GatePassDetail() {
         ].filter(Boolean)}
       />
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-body">
-          <div className="value" style={{ fontSize: 18 }}>
-            <StatusBadge status={gp.status} />
-          </div>
-          <div className="sub">{fmtEnum(gp.purpose, 'not allocated')}</div>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-body">
-          <DetailGrid>
-            <Detail label="Gate Pass No" value={gp.gatePassNo} mono />
-            <Detail label="Date" value={fmtDate(gp.gatePassDate)} />
-            <Detail label="Type" value={gp.type === 'INWARD' ? 'Inward' : 'Outward'} />
-            <Detail label="Reference" value={gp.linkedDocNo} mono />
-            <Detail label="Item" value={gp.item} />
-            <Detail label="Party" value={gp.vendor?.vendorName ?? gp.partyName} />
-            <Detail label="UOM" value={gp.uom} />
-            <Detail label="Purpose" value={fmtEnum(gp.purpose)} />
-            <Detail label="Vehicle no" value={gp.vehicleNo} mono />
-            <Detail label="Driver name" value={gp.driverName} />
-            <Detail label="Cleared by" value={gp.clearedByName} showEmpty />
-            <Detail label="Cleared at" value={gp.clearedAt ? fmtDateTime(gp.clearedAt) : null} showEmpty />
-            {gp.remarks && <Detail label="Remarks" value={gp.remarks} className="span-2" />}
-          </DetailGrid>
-        </div>
-      </div>
+      <DetailSections>
+        <DetailSection title="Movement">
+          <Detail label="Date" value={fmtDate(gp.gatePassDate)} />
+          <Detail label="Party" value={gp.vendor?.vendorName ?? gp.partyName} />
+          <Detail label="Reference" value={gp.linkedDocNo} mono />
+          <Detail label="Purpose" value={fmtEnum(gp.purpose, 'Not allocated')} />
+          <Detail label="Item" value={gp.item} />
+          <Detail label="UOM" value={gp.uom} />
+          {gp.remarks && <Detail label="Remarks" value={gp.remarks} className="span-2" />}
+        </DetailSection>
+        <DetailSection title="Transport &amp; clearance">
+          <Detail label="Vehicle no" value={gp.vehicleNo} mono />
+          <Detail label="Driver name" value={gp.driverName} />
+          <Detail label="Cleared by" value={gp.clearedByName} showEmpty />
+          <Detail label="Cleared at" value={gp.clearedAt ? fmtDateTime(gp.clearedAt) : null} showEmpty />
+        </DetailSection>
+      </DetailSections>
 
       {gp.lines.length > 1 && (
         <div className="card" style={{ marginBottom: 16 }}>
@@ -338,7 +330,7 @@ export default function GatePassDetail() {
 }
 
 let rollKey = 0;
-const blankRoll = () => ({ key: `roll-${++rollKey}`, rollNo: '', qty: '', shade: '', dyeLot: '' });
+const blankRoll = () => ({ key: `roll-${++rollKey}`, rollNo: '', qty: '', shade: '' });
 
 /**
  * Allocating a delivery. Against purchase orders, allocating IS receiving:
@@ -391,7 +383,7 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
               // in the heading. A bulk PO is for nobody yet, so only the vendor.
               group: `PO ${poNo}`,
               party: [po.vendor?.vendorName, po.order?.buyer?.buyerName].filter(Boolean).join(', '),
-              item: [po.accessoriesItem ?? po.subCategory ?? po.item, po.accessoryType, po.colorCode]
+              item: [po.accessoriesItem ?? po.subCategory ?? po.item, po.colorCode]
                 .filter(Boolean)
                 .join(' '),
               line: po.poId !== poNo ? po.poId : null,
@@ -462,7 +454,6 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
                     rollNo: String(r.rollNo).trim() || null,
                     qty: String(r.qty),
                     shade: String(r.shade ?? '').trim() || undefined,
-                    dyeLot: String(r.dyeLot ?? '').trim() || undefined,
                   }))
                 : undefined,
             }))
@@ -553,7 +544,7 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
                       <TableWrap>
                         <table className="data">
                           <thead>
-                            <tr><th>Roll no</th><th className="num">Qty</th><th>Shade</th><th>Dye lot</th><th /></tr>
+                            <tr><th>Roll no</th><th className="num">Qty</th><th>Shade</th><th /></tr>
                           </thead>
                           <tbody>
                             {rowsOf(o).map((r) => {
@@ -563,8 +554,7 @@ function AllocateDialog({ gatePass: gp, onCancel, onDone }) {
                                 <tr key={r.key}>
                                   <td><TextInput aria-label="Roll no" placeholder="auto" value={r.rollNo} onChange={(e) => setR({ rollNo: e.target.value })} /></td>
                                   <td><TextInput aria-label="Qty" type="number" min="0" step="any" value={r.qty} onChange={(e) => setR({ qty: e.target.value })} /></td>
-                                  <td><TextInput aria-label="Shade" value={r.shade} maxLength={20} onChange={(e) => setR({ shade: e.target.value })} /></td>
-                                  <td><TextInput aria-label="Dye lot" value={r.dyeLot} maxLength={40} onChange={(e) => setR({ dyeLot: e.target.value })} /></td>
+                                  <td style={{ minWidth: 160 }}><MasterSelect listCode="ColorCode" aria-label="Shade" value={r.shade} currentValue={r.shade} onChange={(e) => setR({ shade: e.target.value })} /></td>
                                   <td className="actions">
                                     <button type="button" className="btn btn-sm" onClick={() => setRows(o, rowsOf(o).filter((x) => x.key !== r.key))}>
                                       Remove

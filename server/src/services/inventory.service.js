@@ -49,7 +49,7 @@ import { ApiError, ERROR_CODES } from '../utils/ApiError.js';
 import { OPTIONS_LIMIT, searchFilter } from '../utils/http.js';
 import { assertValueInList } from './masterList.service.js';
 import { nextNumber } from './documentNumber.service.js';
-import { categoryOf } from '../domain/itemCategory.js';
+import { categoryOf, tryCategoryOf } from '../domain/itemCategory.js';
 import { costOf, layersForIn, planConsumption } from '../domain/fifo.js';
 import { normaliseShade } from '../domain/shade.js';
 
@@ -192,7 +192,7 @@ export const ITEM_SORTABLE = ['itemCode', 'description', 'itemCategory', 'uom', 
 export const LEDGER_SORTABLE = ['entryDate', 'documentNo', 'qty', 'createdAt'];
 export const ROLL_SORTABLE = ['rollNo', 'receivedQty', 'balanceQty', 'stage', 'createdAt'];
 
-const ITEM_SEARCH = ['itemCode', 'description', 'itemCategory', 'subCategory', 'accessoriesItem', 'accessoryType', 'colorCode', 'hsnCode'];
+const ITEM_SEARCH = ['itemCode', 'description', 'itemCategory', 'subCategory', 'accessoriesItem', 'colorCode', 'hsnCode'];
 const ROLL_SEARCH = ['rollNo', 'fabricName', 'colorCode', 'content', 'count', 'gsm', 'location', 'shade', 'dyeLot'];
 
 // ===========================================================================
@@ -200,13 +200,12 @@ const ROLL_SEARCH = ['rollNo', 'fabricName', 'colorCode', 'content', 'count', 'g
 // ===========================================================================
 
 /**
- * The eight columns that make one stock-keeping item distinct from another.
+ * The seven columns that make one stock-keeping item distinct from another.
  *
  * This is the same tuple as the `inventory_item_identity` unique constraint on
  * the table, and deliberately so: two receipts of 320 GSM Natural 10x6 cotton
  * are the same item and must accumulate on one balance, while the same fabric
- * in Night Black is a different item and must not - and neither is an 18L horn
- * button the same item as a 24L metal one, which is what `accessoryType` says.
+ * in Night Black is a different item and must not.
  *
  * Empty string rather than null throughout, because a UNIQUE index treats two
  * NULLs as distinct and would happily create the same item twice.
@@ -217,7 +216,6 @@ export function itemIdentity(source) {
     itemCategory: source.item ?? source.itemCategory ?? '',
     subCategory: source.subCategory ?? '',
     accessoriesItem: source.accessoriesItem ?? '',
-    accessoryType: source.accessoryType ?? '',
     // This value is also used to resolve stock identity. The dropdown used to
     // contain both spellings, so receipts created two balances for one shade.
     // Keep the canonical spelling on the inventory item even when an older
@@ -260,7 +258,6 @@ export function describeItem(source) {
       source.item ?? source.itemCategory,
       source.subCategory,
       source.accessoriesItem,
-      source.accessoryType,
       source.content,
       source.gsm,
       source.count,
@@ -281,7 +278,7 @@ export function describeItem(source) {
 export function itemShortName(item) {
   if (!item) return null;
   const detail =
-    item.subCategory || [item.accessoriesItem, item.accessoryType].filter(Boolean).join(' ');
+    item.subCategory || item.accessoriesItem;
   return [item.itemCategory ?? item.item, detail].filter(Boolean).join(' ') || item.description || null;
 }
 
@@ -330,7 +327,6 @@ export async function resolveOrCreateItem(tx, source, actorId) {
           itemCategory: identity.itemCategory,
           subCategory: identity.subCategory,
           accessoriesItem: identity.accessoriesItem,
-          accessoryType: identity.accessoryType,
           gsm: identity.gsm,
           count: identity.count,
           uom: identity.uom,
@@ -378,6 +374,108 @@ export async function resolveOrCreateItem(tx, source, actorId) {
     },
   });
   return { item, created: true };
+}
+
+// ===========================================================================
+//  THE ITEM MASTER FOLLOWS THE BOMs
+// ===========================================================================
+
+/**
+ * Every material a style's BOM names is something the company will buy, and
+ * a purchase order may only name an item the master holds (masterItemFor). So
+ * the master is filled from the BOMs: each distinct BOM item is set up here,
+ * named the way the BOM names it.
+ *
+ * WHICH NAME. A BOM line's Description is the buyer's own wording ("Buyer
+ * branded woven label"). When every BOM line for one item uses the same
+ * wording, that is the item's name. When styles word it differently ("Long
+ * cotton handle", "Shopper handle") no one of them names the item, and the
+ * standard description is kept.
+ *
+ * RENAMING IS LIMITED. An existing item takes the BOM name only while it still
+ * carries the auto-generated description, so a name someone typed in the Item
+ * Master is never overwritten.
+ *
+ * A BOM line with no colour does not add a colourless item when the master
+ * already holds the same item in some colour. Fabric is bought per colourway,
+ * and a blank-colour twin of it would be an item nobody can receive.
+ *
+ * @param {object[]} lines  BOM lines (itemCategory, subCategory, accessoriesItem,
+ *                          colorCode, gsm, count, uom, content, hsnCode, description)
+ * @returns {{ created: object[], renamed: object[], skipped: { name: string, reason: string }[] }}
+ */
+export async function itemsFromBom(lines, actorId) {
+  const groups = new Map();
+  for (const line of lines) {
+    if (!line?.itemCategory || !line.uom) continue;
+    const identity = itemIdentity(line);
+    const key = Object.values(identity).map((v) => String(v).trim().toLowerCase()).join('|');
+    const g = groups.get(key) ?? { identity, line, names: new Set() };
+    const name = String(line.description ?? '').trim();
+    if (name) g.names.add(name);
+    groups.set(key, g);
+  }
+
+  const out = { created: [], renamed: [], skipped: [] };
+  for (const { identity, line, names } of groups.values()) {
+    const source = { ...identity, content: line.content ?? null, hsnCode: line.hsnCode ?? null };
+    const standard = describeItem(source);
+    const bomName = names.size === 1 ? [...names][0] : null;
+
+    const category = tryCategoryOf(identity.itemCategory);
+    if (!category || category === 'STATIONERY') {
+      out.skipped.push({ name: bomName ?? standard, reason: `"${identity.itemCategory}" is not a purchase category` });
+      continue;
+    }
+
+    const existing = await prisma.inventoryItem.findUnique({ where: { inventory_item_identity: identity } });
+    if (existing) {
+      if (!existing.deletedAt && bomName && existing.description !== bomName && existing.description === describeItem(existing)) {
+        out.renamed.push(await prisma.inventoryItem.update({
+          where: { id: existing.id },
+          data: { description: bomName, updatedById: actorId ?? null },
+        }));
+      }
+      continue;
+    }
+
+    if (!identity.colorCode) {
+      const coloured = await prisma.inventoryItem.findFirst({
+        where: { ...identity, colorCode: { not: '' }, deletedAt: null },
+        select: { id: true },
+      });
+      if (coloured) continue;
+    }
+
+    try {
+      const item = await prisma.$transaction(async (tx) => {
+        const { item: made } = await resolveOrCreateItem(tx, source, actorId);
+        return bomName
+          ? tx.inventoryItem.update({ where: { id: made.id }, data: { description: bomName } })
+          : made;
+      });
+      out.created.push(item);
+    } catch (err) {
+      // Two saves racing to add the same item: the other one added it.
+      if (err?.code === 'P2002') continue;
+      throw err;
+    }
+  }
+  return out;
+}
+
+/** Every BOM of every live style, oldest style first - the Item Master's "Add BOM items". */
+export async function itemsFromAllBoms(actorId) {
+  const lines = await prisma.styleBomLine.findMany({
+    where: { deletedAt: null, isActive: true, style: { deletedAt: null } },
+    orderBy: [{ style: { createdAt: 'asc' } }, { lineNo: 'asc' }],
+  });
+  const result = await itemsFromBom(lines, actorId);
+  return {
+    created: result.created.map(({ id, itemCode, description }) => ({ id, itemCode, description })),
+    renamed: result.renamed.map(({ id, itemCode, description }) => ({ id, itemCode, description })),
+    skipped: result.skipped,
+  };
 }
 
 // ===========================================================================
@@ -871,7 +969,8 @@ export async function createRoll(tx, roll, actorId) {
       rate: roll.rate !== undefined && roll.rate !== null ? D(roll.rate) : null,
       stage: 'RAW',
       location: roll.location ?? DEFAULT_LOCATION,
-      shade: normaliseShade(roll.shade),
+      // As the Color list spells it ("Pink", not "PINK"); compared case-blind.
+      shade: String(roll.shade ?? '').trim() || null,
       dyeLot: normaliseShade(roll.dyeLot),
       shadeMarkedAt: roll.shade || roll.dyeLot ? new Date() : null,
       shadeMarkedByName: roll.shade || roll.dyeLot ? roll.shadeMarkedByName ?? null : null,
@@ -894,6 +993,33 @@ export async function createRoll(tx, roll, actorId) {
  * disagree with what is already in the bundles. A roll that has only gone to
  * a dyer, or has not moved at all, may be graded and re-graded freely.
  */
+/**
+ * A roll's shade: the colour it actually is - Pink, Blue - from the Color
+ * list (L_ColorCode), spelled the way the list spells it.
+ *
+ * Matched without regard to case, because the shade check compares that way
+ * and older screens upper-cased what was typed. A value the roll already holds
+ * (`keep`) is accepted as it stands, so a roll graded before the dropdown
+ * existed ("A", "B") can still be saved. Empty is "not graded" and stays null.
+ */
+export async function shadeFromList(value, { keep = null } = {}) {
+  const wanted = normaliseShade(value);
+  if (!wanted) return null;
+  if (keep && normaliseShade(keep) === wanted) return keep;
+  const values = await prisma.masterListValue.findMany({
+    where: { isActive: true, deletedAt: null, list: { code: 'ColorCode', deletedAt: null } },
+    select: { value: true },
+  });
+  const hit = values.find((v) => normaliseShade(v.value) === wanted);
+  if (!hit) {
+    throw ApiError.badRequest(
+      `"${String(value).trim()}" is not in the Color list. Add it in List Master to use it as a shade.`,
+      { field: 'shade' },
+    );
+  }
+  return hit.value;
+}
+
 export async function markRollShade(id, { shade, dyeLot, remarks }, actor) {
   const roll = await prisma.fabricRoll.findFirst({ where: { id, deletedAt: null } });
   if (!roll) throw ApiError.notFound('Fabric roll');
@@ -910,7 +1036,7 @@ export async function markRollShade(id, { shade, dyeLot, remarks }, actor) {
     );
   }
 
-  const nextShade = shade !== undefined ? normaliseShade(shade) : roll.shade;
+  const nextShade = shade !== undefined ? await shadeFromList(shade, { keep: roll.shade }) : roll.shade;
   const nextLot = dyeLot !== undefined ? normaliseShade(dyeLot) : roll.dyeLot;
 
   return prisma.fabricRoll.update({
@@ -1196,6 +1322,10 @@ function projectItem(item) {
   const reorder = D(item.reorderLevel);
   return {
     ...item,
+    // The name the BOM (or the office) gave it, else category and detail.
+    itemName: item.description && item.description !== describeItem(item)
+      ? item.description
+      : itemShortName(item),
     onHandQty: onHand.toFixed(4),
     stockValue: value.toFixed(2),
     belowReorderLevel: isBelowReorder(onHand, reorder),
@@ -1277,6 +1407,72 @@ async function ledgerTotalsFor(itemId) {
 }
 
 /** Item editing is limited to the things a receipt does not decide. */
+/**
+ * Sets up a stock item before anything has been received against it - the
+ * Item Master's "New item".
+ *
+ * Built by `resolveOrCreateItem()`, the same function a GRN uses, so the code,
+ * the description, the commercial category and roll tracking are decided the
+ * one way they always are, and the first GRN for this fabric or trim finds
+ * this item instead of creating its twin. An item with the same identity
+ * already existing is refused, naming it - including a deleted one, which
+ * still holds the identity.
+ */
+/**
+ * Every identity column of a new item is a value from its own dropdown list -
+ * the same lists the purchase order offers, so an item set up here is one a PO
+ * can name. Checked by the New Item form and the item import alike.
+ */
+export async function assertItemDropdowns(input) {
+  const check = (listCode, field, required = false) =>
+    assertValueInList(listCode, input[field], { field, required });
+  await check('ItemCategory', 'itemCategory', true);
+  await check('UOM', 'uom', true);
+  await check('ColorCode', 'colorCode');
+  await check('GSM', 'gsm');
+  await check('FabricContent', 'content');
+  if (input.itemCategory === 'Fabric') await check('FabricSubCat', 'subCategory');
+  if (input.itemCategory === 'Stationery') await check('StationeryItem', 'subCategory');
+  await check('AccessoriesItem', 'accessoriesItem');
+}
+
+/** The item a set of identity columns already names, deleted ones included. */
+export function findItemByIdentity(source, db = prisma) {
+  return db.inventoryItem.findUnique({
+    where: { inventory_item_identity: itemIdentity({ ...source, item: source.itemCategory ?? source.item }) },
+    select: { id: true, itemCode: true, description: true, deletedAt: true, isActive: true },
+  });
+}
+
+export async function createItem(input, actorId) {
+  await assertItemDropdowns(input);
+  const source = { ...input, itemCategory: input.itemCategory, item: input.itemCategory };
+  const identity = itemIdentity(source);
+  const existing = await prisma.inventoryItem.findUnique({
+    where: { inventory_item_identity: identity },
+    select: { itemCode: true, description: true, deletedAt: true },
+  });
+  if (existing) {
+    throw ApiError.conflict(
+      `This item already exists as ${existing.itemCode} (${existing.description})` +
+        (existing.deletedAt ? ', which has been deleted.' : '.'),
+      { itemCode: existing.itemCode },
+    );
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const { item } = await resolveOrCreateItem(tx, source, actorId);
+    return tx.inventoryItem.update({
+      where: { id: item.id },
+      data: {
+        ...(input.description ? { description: input.description } : {}),
+        ...(input.reorderLevel !== undefined ? { reorderLevel: D(input.reorderLevel) } : {}),
+        updatedById: actorId,
+      },
+    });
+  });
+}
+
 export async function updateItem(id, input, actorId) {
   const item = await prisma.inventoryItem.findFirst({ where: { id, deletedAt: null } });
   if (!item) throw ApiError.notFound('Inventory item');
@@ -1619,9 +1815,45 @@ export async function itemOptions({ itemCategory, rollTrackedOnly } = {}) {
       itemCode: true,
       description: true,
       itemCategory: true,
+      // The identity columns, so a purchase order can take its item from here
+      // - see ItemMasterSelect on the client.
+      subCategory: true,
+      accessoriesItem: true,
+      colorCode: true,
+      gsm: true,
+      count: true,
+      content: true,
+      hsnCode: true,
       uom: true,
       isRollTracked: true,
       balances: { select: { location: true, qty: true } },
     },
   });
+}
+
+/**
+ * THE ITEM MASTER IS THE LIST OF WHAT CAN BE BOUGHT AND RECEIVED.
+ *
+ * The active, undeleted item a purchase order line or a GRN names, or a 400
+ * that says which item is missing and where to add it. Purchase orders check
+ * it when a line's item is set; a GRN takes its stock item from here instead
+ * of creating one on first receipt. (Opening stock, the one-time go-live load,
+ * still sets up the items it brings in.)
+ */
+export async function masterItemFor(source, { db = prisma, field = 'item' } = {}) {
+  const item = await findItemByIdentity(source, db);
+  const name = describeItem(source);
+  if (!item || item.deletedAt) {
+    throw ApiError.badRequest(
+      `${name} is not in the Item Master. Add it there first (Masters → Item Master), then choose it here.`,
+      { field },
+    );
+  }
+  if (!item.isActive) {
+    throw ApiError.badRequest(
+      `${item.itemCode} (${name}) is inactive in the Item Master. Activate it there to use it.`,
+      { field },
+    );
+  }
+  return db.inventoryItem.findUnique({ where: { id: item.id } });
 }

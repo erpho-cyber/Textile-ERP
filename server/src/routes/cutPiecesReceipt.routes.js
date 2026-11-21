@@ -7,6 +7,7 @@ import {
   createCutPiecesReceiptSchema,
   cutPiecesReceiptListQuery,
   cutPiecesSummaryQuery,
+  openFabricQuery,
   recordCutCheckSchema,
   updateCutPiecesReceiptSchema,
 } from '../validators/cutPiecesReceipt.validator.js';
@@ -19,6 +20,9 @@ router.get('/', can('CUT_PIECES_RECEIPT.VIEW'), validate({ query: cutPiecesRecei
 router.get('/summary', can('CUT_PIECES_RECEIPT.VIEW'), validate({ query: cutPiecesSummaryQuery }), c.summary);
 
 router.get('/next-number', can('CUT_PIECES_RECEIPT.CREATE'), c.nextNo);
+
+/** The order's posted cutting fabric issues with cloth still open - fills a new receipt. */
+router.get('/open-fabric', can('CUT_PIECES_RECEIPT.VIEW'), validate({ query: openFabricQuery }), c.openFabric);
 
 router.post('/', can('CUT_PIECES_RECEIPT.CREATE'), validate({ body: createCutPiecesReceiptSchema }), c.create);
 

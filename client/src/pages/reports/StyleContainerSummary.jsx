@@ -42,6 +42,7 @@ export default function StyleContainerSummary() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(null); // { row, stage }
+  const [downloading, setDownloading] = useState(null); // 'xlsx' | 'csv' | null
 
   const load = useCallback(() => {
     setLoading(true);
@@ -91,9 +92,30 @@ export default function StyleContainerSummary() {
       <PageHeader
         title="Style & Container Summary"
         actions={
-          <button type="button" className="btn" onClick={load} disabled={loading}>
-            Refresh
-          </button>
+          <>
+            <div className="rv-btn-group" role="group" aria-label="Download">
+              {['xlsx', 'csv'].map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  className="btn rv-btn"
+                  disabled={downloading !== null}
+                  onClick={() => {
+                    setDownloading(format);
+                    api
+                      .download({ by, format })
+                      .catch((e) => setError(e.message))
+                      .finally(() => setDownloading(null));
+                  }}
+                >
+                  {downloading === format ? 'Preparing…' : format === 'xlsx' ? 'Excel' : 'CSV'}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn" onClick={load} disabled={loading}>
+              Refresh
+            </button>
+          </>
         }
       />
 

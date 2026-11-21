@@ -208,6 +208,27 @@ export const itemListQuery = listQuery.extend({
  * table, and every receipt and every ledger row already points at them. An item
  * that needs different ones is a different item.
  */
+/**
+ * A stock item set up ahead of its first receipt - the Item Master.
+ *
+ * The identity columns are the same ones a purchase order carries, so the GRN
+ * against that PO finds this item rather than creating a second one. Empty
+ * means "not applicable" (an accessory has no GSM), never "unknown".
+ */
+export const createItemSchema = z.object({
+  itemCategory: requiredText(60, 'Item category'),
+  subCategory: optionalText(60),
+  accessoriesItem: optionalText(80),
+  colorCode: optionalText(60),
+  gsm: optionalText(20),
+  count: optionalText(20),
+  content: optionalText(80),
+  uom: requiredText(20, 'UOM'),
+  description: optionalText(200),
+  hsnCode: optionalText(20),
+  reorderLevel: decimal('Reorder level', { min: 0 }).optional(),
+});
+
 export const updateItemSchema = z.object({
   description: z.string().trim().min(1).max(200).optional(),
   reorderLevel: decimal('Reorder level', { min: 0 }).optional(),
@@ -372,7 +393,6 @@ const openingStockRow = z.object({
    */
   accessoriesItem: z.string().trim().max(80).optional(),
   /// Free text, exactly as on a PO line - "4-hole horn, 18L" for a Button.
-  accessoryType: z.string().trim().max(120).optional(),
 
   itemCategory: z.string().trim().max(60).optional(),
   gsm: z.string().trim().max(20).optional(),

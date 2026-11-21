@@ -678,8 +678,7 @@ const cuttingIssueBody = z.object({
   /// Excel: "Cutting Pcs Issued" (Manual).
   cuttingPcsIssued: decimal('Good pieces issued to stitching', { min: 0 }),
   cuttingPcsDamaged: decimal('Cut pieces damaged', { min: 0 }).optional(),
-  /// Excel: "Handle issued" (Manual). DERIVED from the style's panel list
-  /// (pieces x handles per bag) when the style has one; typed only when not.
+  /// Excel: "Handle issued" (Manual). Always typed.
   handleIssued: decimal('Handle issued', { min: 0 }).optional(),
 
   /**

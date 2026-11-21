@@ -142,7 +142,7 @@ export function useResourceList(fetcher, opts = {}) {
   const {
     defaultSort = '',
     defaultDir = 'asc',
-    pageSize: initialPageSize = 25,
+    pageSize: initialPageSize = 20,
     initialFilters: declaredFilters = {},
     /** false keeps a blank date range blank - see DATE_RANGES. */
     defaultToday = true,

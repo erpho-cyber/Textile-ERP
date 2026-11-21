@@ -6,6 +6,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import prisma from './config/prisma.js';
 import { startPoolWarmer, stopPoolWarmer } from './config/poolWarmer.js';
+import { warmUp } from './config/warmUp.js';
 import {
   startNotificationDispatcher,
   stopNotificationDispatcher,
@@ -24,6 +25,10 @@ if (startNotificationDispatcher()) {
 if (startDailySummary()) {
   process.stdout.write(`Daily summary scheduled for ${env.DAILY_SUMMARY_TIME} India time.\n`);
 }
+
+// The first-screen queries run once before the port opens, so the first
+// person after a deploy does not wait on a cold server - see warmUp.js.
+await warmUp();
 
 const server = app.listen(env.PORT, () => {
   process.stdout.write(

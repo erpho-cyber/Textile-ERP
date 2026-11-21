@@ -70,10 +70,6 @@ function AddressBook({ form, editing, isNew }) {
   return (
     <>
       <div className="fieldset-title">Other ship-to addresses</div>
-      <p className="hint span-2" style={{ marginTop: -4 }}>
-        Everywhere else this buyer has goods sent. These appear in the order
-        screen&apos;s Ship To picker, alongside the consignee and notify party above.
-      </p>
 
       {fields.length > 0 && (
         <div className="span-2">

@@ -33,7 +33,7 @@ const ITEM_SELECT = {
   itemCategory: true,
   subCategory: true,
   accessoriesItem: true,
-  accessoryType: true,
+ 
   colorCode: true,
   uom: true,
 };
@@ -165,7 +165,7 @@ async function belowReorderReport(q) {
         status: { notIn: ['COMPLETED', 'CANCELLED'] },
       },
       select: {
-        item: true, subCategory: true, accessoriesItem: true, accessoryType: true,
+        item: true, subCategory: true, accessoriesItem: true,
         colorCode: true, gsm: true, count: true, uom: true, orderQty: true, receivedQty: true,
       },
     }),

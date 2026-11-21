@@ -89,6 +89,11 @@ export default [
         // so the user reads the real sentence rather than "Something went
         // wrong"; see services/api.js.
         Blob: 'readonly',
+        // The import dialog previews an .xlsx in the browser by unzipping it
+        // itself; see utils/xlsxRead.js.
+        DecompressionStream: 'readonly',
+        Response: 'readonly',
+        TextDecoder: 'readonly',
         setInterval: 'readonly',
         clearInterval: 'readonly',
         // Build id injected by vite.config.js; see UpdateBanner.jsx.

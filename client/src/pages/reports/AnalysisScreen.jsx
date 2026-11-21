@@ -14,15 +14,16 @@
  * asked of all of them.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { orders as ordersApi, reports as reportsApi, vendors as vendorsApi } from '../../services/erp.js';
 import { Alert, EmptyState, PageHeader, Pagination, Spinner } from '../../components/ui.jsx';
-import { fmtDate } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
 import ReportTable from '../../components/ReportTable.jsx';
 import RankedBars from '../../components/RankedBars.jsx';
+import ReportDownloads from '../../components/ReportDownloads.jsx';
 import { ReportFilter, loadFabricItems } from './Reports.jsx';
+import { lastDaysRange } from '../../utils/format.js';
 
 const EMPTY = {};
 
@@ -50,10 +51,9 @@ export default function AnalysisScreen({
   const [filters, setFilters] = useState(initialFilters);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize, setPageSize] = useState(20);
 
   useEffect(() => {
     reportsApi
@@ -95,12 +95,27 @@ export default function AnalysisScreen({
     );
   }, [active, filters]);
 
+  // A heavy view opened with no dates starts on its last few days.
+  const defaultDays = active?.descriptor.defaultDays;
+  useEffect(() => {
+    if (!defaultDays) return;
+    setFilters((prev) => (prev.dateFrom || prev.dateTo ? prev : { ...prev, ...lastDaysRange(defaultDays) }));
+  }, [active?.key, defaultDays]);
+
+  // The server keeps a finished report for a minute. Paging reuses it; opening
+  // a view or changing a filter asks for a fresh run.
+  const lastRun = useRef(null);
   const run = useCallback(async () => {
     if (!active) return;
     setLoading(true);
     setError('');
+    const runKey = JSON.stringify([active.key, cleanFilters]);
+    const fresh = lastRun.current !== runKey;
+    lastRun.current = runKey;
     try {
-      setReport(await reportsApi.run(active.key, { ...cleanFilters, page, pageSize }));
+      setReport(
+        await reportsApi.run(active.key, { ...cleanFilters, page, pageSize, ...(fresh ? { fresh: '1' } : {}) }),
+      );
     } catch (e) {
       setError(e.message);
       setReport(null);
@@ -144,22 +159,7 @@ export default function AnalysisScreen({
       <PageHeader
         title={title}
         actions={
-          active && (
-            <button
-              type="button"
-              className="btn"
-              disabled={downloading}
-              onClick={() => {
-                setDownloading(true);
-                reportsApi
-                  .downloadCsv(active.key, cleanFilters)
-                  .catch((e) => setError(e.message))
-                  .finally(() => setDownloading(false));
-              }}
-            >
-              {downloading ? 'Preparing…' : 'Download CSV'}
-            </button>
-          )
+          active && <ReportDownloads reportKey={active.key} filters={cleanFilters} onError={setError} />
         }
       />
 
@@ -274,10 +274,6 @@ export default function AnalysisScreen({
                   )}
                 </>
               )}
-              <p className="faint" style={{ margin: '6px 2px 0', fontSize: 11.5 }}>
-                {current.rowCount} row(s), the CSV covers all of them, generated{' '}
-                {fmtDate(current.generatedAt)}
-              </p>
             </>
           )}
         </>

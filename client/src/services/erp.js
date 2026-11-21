@@ -455,6 +455,9 @@ export const inventory = {
   items: (params) => requestList({ method: 'GET', url: '/inventory/items', params }),
   item: (id) => request({ method: 'GET', url: `/inventory/items/${id}` }),
   updateItem: (id, body) => request({ method: 'PATCH', url: `/inventory/items/${id}`, data: body }),
+  /** The Item Master's "New item" - set up before its first receipt. */
+  createItem: (body) => request({ method: 'POST', url: '/inventory/items', data: body }),
+  itemsFromBom: () => request({ method: 'POST', url: '/inventory/items/from-bom' }),
   itemOptions: (params) => request({ method: 'GET', url: '/inventory/items/options', params }),
 
   rolls: (params) => requestList({ method: 'GET', url: '/inventory/rolls', params }),
@@ -608,6 +611,8 @@ export const cutPiecesReceipts = {
   /** Pieces in hand for an order: received from cutting, less issued to stitching. */
   summary: (params) => request({ method: 'GET', url: '/cut-pieces-receipts/summary', params }),
   nextNumber: () => request({ method: 'GET', url: '/cut-pieces-receipts/next-number' }),
+  /** The order's cutting fabric issues with cloth still open - fills a new receipt. */
+  openFabric: (params) => request({ method: 'GET', url: '/cut-pieces-receipts/open-fabric', params }),
   /** The sample check before stitching: pieces checked and defects found. */
   recordCheck: (id, body) => request({ method: 'POST', url: `/cut-pieces-receipts/${id}/check`, data: body }),
 };
@@ -965,6 +970,11 @@ export const styleContainerSummary = {
   summary: (params) => request({ method: 'GET', url: '/style-container-summary', params }),
   /** The documents behind one figure: `{ by, key, stage }`. */
   detail: (params) => request({ method: 'GET', url: '/style-container-summary/detail', params }),
+  /** The summary as a file: `{ by, format: 'xlsx' | 'csv' }`. */
+  download: async (params) => {
+    const { blob, fileName } = await requestFile({ method: 'GET', url: '/style-container-summary/export', params });
+    saveBlob(blob, fileName ?? `style-container-summary.${params.format}`);
+  },
 };
 
 export const reports = {
@@ -980,6 +990,9 @@ export const reports = {
   catalogue: (category) => request({ method: 'GET', url: '/reports', params: category ? { category } : {} }),
 
   run: (key, params) => request({ method: 'GET', url: `/reports/${key}`, params }),
+
+  /** One GRN (header id): what came in on it, and its trail in short. */
+  grnTrail: (id) => request({ method: 'GET', url: `/reports/grn-audit-trail/grns/${id}` }),
 
   /**
    * The report as a CSV, rendered on the server.
@@ -1015,6 +1028,19 @@ export const reports = {
       params: clean,
     });
     saveBlob(blob, fileName ?? `${key}.csv`);
+  },
+
+  /** The same report as an Excel workbook - real numbers and dates. */
+  downloadXlsx: async (key, params = {}) => {
+    const clean = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''),
+    );
+    const { blob, fileName } = await requestFile({
+      method: 'GET',
+      url: `/reports/${key}/xlsx`,
+      params: clean,
+    });
+    saveBlob(blob, fileName ?? `${key}.xlsx`);
   },
 };
 
@@ -1087,10 +1113,10 @@ export const dataImports = {
   /** Its columns, which are required, and the hint for each. */
   spec: (key) => request({ method: 'GET', url: `/imports/${key}` }),
 
-  /** A blank file with just the header row. */
+  /** A blank Excel file: the header row, with dropdowns on the list columns. */
   template: async (key) => {
     const blob = await requestBlob({ method: 'GET', url: `/imports/${key}/template` });
-    saveBlob(blob, `${key}-import-template.csv`);
+    saveBlob(blob, `${key}-import-template.xlsx`);
   },
 
   /*

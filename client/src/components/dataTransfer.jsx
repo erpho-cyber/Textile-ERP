@@ -37,6 +37,7 @@ import { dataExports, dataImports } from '../services/erp.js';
 import { Alert, Modal, Spinner } from './ui.jsx';
 import { useIsMounted } from '../hooks/useIsMounted.js';
 import { catalogueOnce } from '../services/dataTransferCache.js';
+import { isXlsxName, readXlsxRows } from '../utils/xlsxRead.js';
 
 // ===========================================================================
 //  THE CATALOGUES - cached in services/dataTransferCache.js
@@ -246,8 +247,12 @@ function parseCsvText(text) {
   return rows;
 }
 
-function buildPreview(text, fields) {
-  const rows = parseCsvText(text);
+/** The file's rows - an Excel file or CSV text - for the preview. */
+async function readRows(file) {
+  return isXlsxName(file.name) ? readXlsxRows(file) : parseCsvText(await file.text());
+}
+
+function buildPreview(rows, fields) {
   const headers = (rows[0] ?? []).map((h) => String(h ?? '').trim());
   const data = rows.slice(1).filter((r) => r.some((c) => String(c).trim() !== ''));
 
@@ -331,9 +336,8 @@ function ImportDialog({ master, entry, onClose, onImported }) {
       return undefined;
     }
     let live = true;
-    file
-      .text()
-      .then((text) => live && isMounted.current && setPreview(buildPreview(text, spec.fields ?? [])))
+    readRows(file)
+      .then((rows) => live && isMounted.current && setPreview(buildPreview(rows, spec.fields ?? [])))
       .catch(() => live && isMounted.current && setPreview(null));
     return () => {
       live = false;
@@ -461,8 +465,8 @@ function ImportDialog({ master, entry, onClose, onImported }) {
           id="import-file"
           className="imp-file-input"
           type="file"
-          accept=".csv,text/csv"
-          aria-label="CSV file"
+          accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          aria-label="Excel or CSV file"
           disabled={locked}
           onChange={(e) => {
             chooseFile(e.target.files?.[0] ?? null);
@@ -485,7 +489,7 @@ function ImportDialog({ master, entry, onClose, onImported }) {
           role="presentation"
         >
           <div className="imp-drop-icon" aria-hidden="true">&#8683;</div>
-          <div className="imp-drop-title">Upload a CSV file to import {entry.title.toLowerCase()}</div>
+          <div className="imp-drop-title">Upload an Excel or CSV file to import {entry.title.toLowerCase()}</div>
           <div className="imp-drop-sub">
             Drop it here, or click <strong>Load File</strong>.
           </div>

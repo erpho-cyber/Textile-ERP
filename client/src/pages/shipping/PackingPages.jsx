@@ -382,11 +382,8 @@ function PackingModal({ ctx, options, existing, onClose, onSaved }) {
       {error && <Alert kind="error">{error}</Alert>}
       {left && (
         <Alert kind="info">
-          These boxes left on {onDispatch.dispatchNo} and are as its papers say. Set {onDispatch.dispatchNo} back to Pending first if they were packed wrong.
+          Dispatched on {onDispatch.dispatchNo}.
         </Alert>
-      )}
-      {onDispatch && !left && (
-        <Alert kind="info">These boxes are on pending dispatch {onDispatch.dispatchNo}. Its totals follow any correction made here.</Alert>
       )}
 
       <div className="form-grid four">

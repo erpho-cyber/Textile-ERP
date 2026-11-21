@@ -15,6 +15,9 @@ import { can } from '../middleware/authorize.js';
 import { uuid } from '../validators/common.validator.js';
 import * as service from '../services/styleContainerSummary.service.js';
 import { asyncHandler, ok } from '../utils/http.js';
+import { toCsv } from '../utils/csv.js';
+import { toXlsx } from '../utils/xlsx.js';
+import { istDate, istIsoDate } from '../utils/dates.js';
 
 const router = Router();
 
@@ -44,6 +47,28 @@ router.get(
     }),
   }),
   asyncHandler(async (req, res) => ok(res, await service.detail(req.auth, req.query))),
+);
+
+/**
+ * The summary as a download: ?format=xlsx (the default) or csv. The same
+ * figures as the screen, under the same permission and the same scope.
+ */
+router.get(
+  '/export',
+  can('REPORT.VIEW'),
+  validate({ query: z.object({ ...scope, format: z.enum(['xlsx', 'csv']).default('xlsx') }) }),
+  asyncHandler(async (req, res) => {
+    const table = await service.exportTable(req.auth, req.query);
+    const name = `style-container-summary-${req.query.by}-${istIsoDate()}`;
+    if (req.query.format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${name}.csv"`);
+      return res.send('﻿' + toCsv(table.columns, table.rows));
+    }
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}.xlsx"`);
+    return res.send(toXlsx({ ...table, subtitle: `Generated ${istDate(new Date())}` }));
+  }),
 );
 
 export default router;

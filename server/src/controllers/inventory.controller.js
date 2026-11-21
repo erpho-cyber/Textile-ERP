@@ -20,6 +20,14 @@ export const getItem = asyncHandler(async (req, res) =>
   ok(res, await service.getItem(req.params.id)),
 );
 
+export const createItem = asyncHandler(async (req, res) =>
+  ok(res, await service.createItem(req.body, actor(req)), 201),
+);
+
+export const itemsFromBoms = asyncHandler(async (req, res) =>
+  ok(res, await service.itemsFromAllBoms(actor(req))),
+);
+
 export const updateItem = asyncHandler(async (req, res) =>
   ok(res, await service.updateItem(req.params.id, req.body, actor(req))),
 );

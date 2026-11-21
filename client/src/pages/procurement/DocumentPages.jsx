@@ -44,13 +44,14 @@ import {
   StatusBadge,
   TextArea,
   TextInput,
-  VarietySelect,
 } from '../../components/ui.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
+import ItemMasterSelect, { itemDetail, lineFromItem, matchItem, useMasterItems } from '../../components/ItemMasterSelect.jsx';
 import RollImport, { rollsTotal } from '../../components/RollImport.jsx';
 import PurchaseOrderForm from './PurchaseOrderForm.jsx';
 import { fmtDate, fmtDateTime, fmtOrder, fmtOrderStyle, fmtVendor, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
+import { DocTitle, Figure, Figures } from '../shared/Detail.jsx';
 
 // Kolkata's calendar date, not UTC's - before 05:30 IST those differ by a day.
 const today = todayInput;
@@ -68,11 +69,11 @@ const isStationery = (l) => l.item === 'Stationery';
  * its own column wherever this is used.
  */
 const itemName = (l) =>
-  [l.item, l.subCategory || [l.accessoriesItem, l.accessoryType].filter(Boolean).join(' ')]
+  [l.item, l.subCategory || l.accessoriesItem]
     .filter(Boolean)
     .join(' ') || '-';
 const describe = (l) =>
-  [l.item, l.subCategory, l.accessoriesItem, l.accessoryType, l.size ? `Size ${l.size}` : null, l.colorCode]
+  [l.item, l.subCategory, l.accessoriesItem, l.size ? `Size ${l.size}` : null, l.colorCode]
     .filter(Boolean)
     .join(', ');
 
@@ -123,7 +124,6 @@ function MaterialCells({ line, set, fabricSpec = false }) {
               item: e.target.value,
               subCategory: '',
               accessoriesItem: '',
-              accessoryType: '',
               gsm: '',
               content: '',
               // What came with the old item (its quotation, GSM) is not this one's.
@@ -138,17 +138,8 @@ function MaterialCells({ line, set, fabricSpec = false }) {
           <StationerySelect value={line.subCategory} currentValue={line.subCategory} aria-label="Stationery item"
             onChange={(e) => set({ subCategory: e.target.value })} />
         ) : acc ? (
-          <>
-            {/* Changing the item clears the variety: a button variety means
-                nothing on a zipper. */}
-            <MasterSelect listCode="AccessoriesItem" value={line.accessoriesItem} currentValue={line.accessoriesItem}
-              aria-label="Accessories item" onChange={(e) => set({ accessoriesItem: e.target.value, accessoryType: '' })} />
-            <div style={{ marginTop: 4 }}>
-              <VarietySelect accessoriesItem={line.accessoriesItem} value={line.accessoryType}
-                currentValue={line.accessoryType} aria-label="Variety"
-                onChange={(e) => set({ accessoryType: e.target.value })} />
-            </div>
-          </>
+          <MasterSelect listCode="AccessoriesItem" value={line.accessoriesItem} currentValue={line.accessoriesItem}
+            aria-label="Accessories item" onChange={(e) => set({ accessoriesItem: e.target.value })} />
         ) : (
           <>
             <MasterSelect listCode="FabricSubCat" value={line.subCategory} currentValue={line.subCategory}
@@ -180,6 +171,39 @@ function MaterialCells({ line, set, fabricSpec = false }) {
   );
 }
 
+/**
+ * A purchase order line's item, taken from the Item Master: one picker in the
+ * Item column, and what it fills shown read-only beside it. Same four columns
+ * as MaterialCells, so the grid keeps its shape.
+ */
+function MasterItemCells({ line, set, items }) {
+  const picked = matchItem(items, line);
+  const shown = picked ?? line;
+  return (
+    <>
+      <td style={{ minWidth: 280 }}>
+        <ItemMasterSelect
+          items={items}
+          line={line}
+          aria-label="Item"
+          onPick={(i) =>
+            set({
+              ...lineFromItem(i, line),
+              // What came with the old item (its quotation) is not this one's.
+              carry: undefined,
+              // Stationery is never ordered against a style.
+              ...(i.itemCategory === 'Stationery' ? { orderMode: 'BULK' } : {}),
+            })
+          }
+        />
+      </td>
+      <td className="im-readonly">{itemDetail(shown) || <span className="faint">-</span>}</td>
+      <td className="im-readonly">{shown.colorCode || <span className="faint">-</span>}</td>
+      <td className="im-readonly">{shown.uom || <span className="faint">-</span>}</td>
+    </>
+  );
+}
+
 function NumCell({ value, onChange, label, width = 110 }) {
   return (
     <td className="num" style={{ minWidth: width }}>
@@ -190,7 +214,7 @@ function NumCell({ value, onChange, label, width = 110 }) {
 }
 
 const blankPoLine = () => ({
-  key: key(), item: '', subCategory: '', accessoriesItem: '', accessoryType: '', gsm: '', content: '', colorCode: '', uom: '',
+  key: key(), item: '', subCategory: '', accessoriesItem: '', gsm: '', content: '', count: '', colorCode: '', uom: '',
   orderQty: '', rate: '', hsnCode: '', orderMode: 'AS_PER_STYLE', orderId: '', containerNo: '', remarks: '',
 });
 
@@ -206,9 +230,9 @@ const bomPoLine = (m, orderId) => ({
   item: m.itemCategory,
   subCategory: m.subCategory ?? '',
   accessoriesItem: m.accessoriesItem ?? '',
-  accessoryType: m.accessoryType ?? '',
   gsm: m.gsm ?? '',
   content: m.content ?? '',
+  count: m.count ?? '',
   colorCode: m.colorCode ?? '',
   uom: m.uom,
   orderQty: m.qty,
@@ -216,7 +240,7 @@ const bomPoLine = (m, orderId) => ({
   orderMode: 'AS_PER_STYLE',
 });
 const materialKey = (l) =>
-  [l.item, l.subCategory, l.accessoriesItem, l.accessoryType, l.colorCode, l.uom].map((v) => v || '').join('|');
+  [l.item, l.subCategory, l.accessoriesItem, l.colorCode, l.gsm, l.count, l.uom].map((v) => v || '').join('|');
 const isBlankLine = (l) => !l.item && !l.orderQty && l.rate === '';
 
 /**
@@ -232,9 +256,9 @@ function lineFromPo(v) {
     item: v.item,
     subCategory: s(v.subCategory),
     accessoriesItem: s(v.accessoriesItem),
-    accessoryType: s(v.accessoryType),
     gsm: s(v.gsm),
     content: s(v.content),
+    count: s(v.count),
     colorCode: s(v.colorCode),
     uom: s(v.uom),
     orderQty: s(v.orderQty),
@@ -259,6 +283,8 @@ function lineFromPo(v) {
 // ===========================================================================
 
 export function PoDocumentForm() {
+  // What can be bought: the Item Master's active items.
+  const masterItems = useMasterItems();
   const navigate = useNavigate();
   const fromPo = useLocation().state?.fromPo;
   const { vendors, orders } = useVendorsAndOrders();
@@ -366,9 +392,9 @@ export function PoDocumentForm() {
           item: l.item,
           subCategory: isAccessory(l) ? undefined : l.subCategory || undefined,
           accessoriesItem: isAccessory(l) ? l.accessoriesItem || undefined : undefined,
-          accessoryType: isAccessory(l) ? l.accessoryType || undefined : undefined,
           gsm: isAccessory(l) || isStationery(l) ? undefined : l.gsm || undefined,
           content: isAccessory(l) || isStationery(l) ? undefined : l.content || undefined,
+          count: l.count || undefined,
           colorCode: l.colorCode || undefined,
           uom: l.uom,
           orderQty: String(l.orderQty),
@@ -438,7 +464,7 @@ export function PoDocumentForm() {
         <div className="card-header">
           <span>Items</span>
           <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            preview total ₹ {money(total)} - each line is checked against its requirement ceiling when you raise the PO
+            total ₹ {money(total)}
           </span>
         </div>
         <TableWrap>
@@ -456,7 +482,7 @@ export function PoDocumentForm() {
                   and back again. They are one fact - "this material, for that
                   order" - so they sit together.
                 */}
-                <th>#</th><th>Order</th><th>Item</th><th>Detail</th><th>Color</th><th>UOM</th>
+                <th>#</th><th>Order</th><th>Item (Item Master)</th><th>Detail</th><th>Color</th><th>UOM</th>
                 <th className="num">Qty</th><th className="num">Rate</th><th className="num">Amount</th>
                 <th>Mode</th>
               </tr>
@@ -484,7 +510,7 @@ export function PoDocumentForm() {
                       placeholder={head.orderId ? 'as document' : 'none'} value={l.orderId}
                       onChange={(e) => setLine(l.key, { orderId: e.target.value })} />
                   </td>
-                  <MaterialCells line={l} set={(p) => setLine(l.key, p)} fabricSpec />
+                  <MasterItemCells line={l} set={(p) => setLine(l.key, p)} items={masterItems} />
                   <NumCell label="Quantity" value={l.orderQty} onChange={(v) => setLine(l.key, { orderQty: v })} />
                   <NumCell label="Rate" value={l.rate} onChange={(v) => setLine(l.key, { rate: v })} />
                   <td className="num">{money((Number(l.orderQty) || 0) * (Number(l.rate) || 0))}</td>
@@ -703,7 +729,11 @@ export function PoDocumentDetail() {
   return (
     <>
       <PageHeader
-        title={`Purchase order ${doc.poNo}`}
+        title={
+          <DocTitle no={doc.poNo}>
+            <DocStatus status={doc.status} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/purchase-orders')}>Back to list</button>
@@ -725,10 +755,16 @@ export function PoDocumentDetail() {
       />
       {banner && <Alert kind={banner.kind} onDismiss={() => setBanner(null)}>{banner.text}</Alert>}
 
+      <Figures>
+        <Figure label="Lines" value={doc.lineCount} />
+        <Figure label="Pending" value={doc.pendingLines} tone={doc.pendingLines > 0 ? 'warn' : undefined} />
+        <Figure label="Total" value={`₹ ${money(doc.totalAmount)}`} />
+        <Figure label="Deliver by" value={fmtDate(doc.deliveryDate)} />
+      </Figures>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
-          <span>{doc.vendor?.vendorName} <DocStatus status={doc.status} /></span>
-          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>{doc.lineCount} line(s), total ₹ {money(doc.totalAmount)}</span>
+          <span>{doc.vendor?.vendorName}</span>
         </div>
         <div className="card-body">
           <div className="form-grid detail-grid">
@@ -957,7 +993,7 @@ export function PoDocumentPrint() {
 // ===========================================================================
 
 const blankQuoteLine = () => ({
-  key: key(), item: '', subCategory: '', accessoriesItem: '', accessoryType: '', colorCode: '', uom: '', qty: '', rateQuoted: '', remarks: '',
+  key: key(), item: '', subCategory: '', accessoriesItem: '', colorCode: '', uom: '', qty: '', rateQuoted: '', remarks: '',
 });
 
 export function QuotationDocumentForm() {
@@ -988,7 +1024,6 @@ export function QuotationDocumentForm() {
           item: l.item,
           subCategory: isAccessory(l) ? undefined : l.subCategory || undefined,
           accessoriesItem: isAccessory(l) ? l.accessoriesItem || undefined : undefined,
-          accessoryType: isAccessory(l) ? l.accessoryType || undefined : undefined,
           uom: l.uom,
           qty: String(l.qty),
           rateQuoted: String(l.rateQuoted),
@@ -1099,7 +1134,11 @@ export function QuotationDocumentDetail() {
   return (
     <>
       <PageHeader
-        title={`Quotation ${doc.quotationNo}`}
+        title={
+          <DocTitle no={doc.quotationNo}>
+            <DocStatus status={doc.status} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/quotations')}>Back to list</button>
@@ -1116,14 +1155,15 @@ export function QuotationDocumentDetail() {
         }
       />
       {banner && <Alert kind={banner.kind} onDismiss={() => setBanner(null)}>{banner.text}</Alert>}
-      <p className="muted" style={{ marginTop: 0 }}>
-        Items are decided one by one from each line&apos;s own screen - approve the zipper, refuse the webbing -
-        or all at once here.
-      </p>
+      <Figures>
+        <Figure label="Items" value={doc.lineCount} />
+        <Figure label="Pending" value={doc.pendingLines} tone={doc.pendingLines > 0 ? 'warn' : undefined} />
+        <Figure label="Total" value={`₹ ${money(doc.totalAmount)}`} />
+        <Figure label="Valid until" value={fmtDate(doc.validUntil)} />
+      </Figures>
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
-          <span>{doc.vendor?.vendorName} <DocStatus status={doc.status} /></span>
-          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>{doc.lineCount} item(s), ₹ {money(doc.totalAmount)}</span>
+          <span>{doc.vendor?.vendorName}</span>
         </div>
         <div className="card-body">
           <div className="form-grid detail-grid">
@@ -1174,7 +1214,7 @@ export function QuotationDocumentDetail() {
 // ===========================================================================
 
 const blankGrnLine = () => ({ key: key(), purchaseOrderId: '', receivingQty: '', inventoryRate: '', hsnCode: '', rolls: [] });
-const blankRoll = () => ({ key: key(), rollNo: '', qty: '', shade: '', dyeLot: '' });
+const blankRoll = () => ({ key: key(), rollNo: '', qty: '', shade: '' });
 
 /**
  * The receipt figures for one line, as the server works them out - the same
@@ -1308,7 +1348,7 @@ export function GrnDocumentForm() {
           inventoryRate: l.inventoryRate === '' ? null : String(l.inventoryRate),
           hsnCode: l.hsnCode.trim() || null,
           rolls: l.rolls.length
-            ? l.rolls.map((r) => ({ rollNo: r.rollNo || null, qty: String(r.qty), shade: r.shade || undefined, dyeLot: r.dyeLot || undefined }))
+            ? l.rolls.map((r) => ({ rollNo: r.rollNo || null, qty: String(r.qty), shade: r.shade || undefined }))
             : undefined,
         })),
       });
@@ -1433,13 +1473,22 @@ function GrnLineCard({ index, line: l, bad, options, loading, showVendor, po, ca
           </Field>
           <Field label="HSN code"><TextInput value={l.hsnCode} maxLength={20} onChange={(e) => setLine({ hsnCode: e.target.value })} /></Field>
           {p && (
-            <Field label="Stock item">
-              <span>
-                {p.item.exists ? p.item.itemCode : `${p.item.itemCode} (new)`}
-                {p.item.balances.length > 0 && (
-                  <span className="faint">, on hand {p.item.balances.map((b) => `${qty(b.qty)} at ${b.location}`).join(', ')}</span>
-                )}
-              </span>
+            <Field
+              label="Item (Item Master)"
+              error={p.item.exists ? undefined : 'Not in the Item Master - add it there before receiving.'}
+            >
+              {p.item.exists ? (
+                <span>
+                  <strong>{p.item.itemCode}</strong> · {p.item.description}
+                  {p.item.balances.length > 0 && (
+                    <span className="faint">, on hand {p.item.balances.map((b) => `${qty(b.qty)} at ${b.location}`).join(', ')}</span>
+                  )}
+                </span>
+              ) : (
+                <span>
+                  {p.item.description} · <Link to="/masters/items">Item Master</Link>
+                </span>
+              )}
             </Field>
           )}
         </div>
@@ -1456,7 +1505,7 @@ function GrnLineCard({ index, line: l, bad, options, loading, showVendor, po, ca
             {l.rolls.length > 0 && (
               <TableWrap>
                 <table className="data">
-                  <thead><tr><th>Roll no</th><th className="num">Qty</th><th>Shade</th><th>Dye lot</th><th /></tr></thead>
+                  <thead><tr><th>Roll no</th><th className="num">Qty</th><th>Shade</th><th /></tr></thead>
                   <tbody>
                     {l.rolls.map((r) => {
                       const setR = (patch) => setLine({ rolls: l.rolls.map((x) => (x.key === r.key ? { ...x, ...patch } : x)) });
@@ -1464,8 +1513,7 @@ function GrnLineCard({ index, line: l, bad, options, loading, showVendor, po, ca
                         <tr key={r.key}>
                           <td><TextInput placeholder="auto" value={r.rollNo} onChange={(e) => setR({ rollNo: e.target.value })} /></td>
                           <td><TextInput type="number" min="0" step="any" value={r.qty} onChange={(e) => setR({ qty: e.target.value })} /></td>
-                          <td><TextInput value={r.shade} maxLength={20} onChange={(e) => setR({ shade: e.target.value })} /></td>
-                          <td><TextInput value={r.dyeLot} maxLength={40} onChange={(e) => setR({ dyeLot: e.target.value })} /></td>
+                          <td style={{ minWidth: 160 }}><MasterSelect listCode="ColorCode" aria-label="Shade" value={r.shade} currentValue={r.shade} onChange={(e) => setR({ shade: e.target.value })} /></td>
                           <td className="actions">
                             <button type="button" className="btn btn-sm" onClick={() => setLine({ rolls: l.rolls.filter((x) => x.key !== r.key) })}>Remove</button>
                           </td>
@@ -1508,15 +1556,20 @@ export function GrnDocumentDetail() {
   return (
     <>
       <PageHeader
-        title={`GRN ${doc.grnNo}`}
+        title={<DocTitle no={doc.grnNo} />}
         actions={<button type="button" className="btn" onClick={() => navigate('/grns')}>Back to list</button>}
       />
+      <Figures>
+        <Figure label="Lines" value={doc.lineCount} />
+        <Figure label="Rolls" value={doc.rollCount} />
+        <Figure label="Goods value" value={`₹ ${money(doc.totalAmount)}`} />
+        <Figure label="Invoice total" value={doc.invoiceTotal ? `₹ ${money(doc.invoiceTotal)}` : null} />
+      </Figures>
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
-          <span>{doc.vendor?.vendorName}, bill {doc.billNo}</span>
-          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            {doc.lineCount} line(s), {doc.rollCount} roll(s), ₹ {money(doc.totalAmount)}
-            {doc.invoiceTotal ? `, invoice ₹ ${money(doc.invoiceTotal)}` : ''}
+          <span>
+            {doc.vendor?.vendorName}
+            {doc.billNo && <span className="faint" style={{ fontWeight: 400 }}> · bill {doc.billNo}</span>}
           </span>
         </div>
         <div className="card-body">
@@ -1542,7 +1595,7 @@ export function GrnDocumentDetail() {
                   <td className="code">
                     <Link to={`/purchase-orders/${l.purchaseOrder?.id}`} onClick={(e) => e.stopPropagation()}>{l.purchaseOrder?.poId}</Link>
                   </td>
-                  <td>{[l.item, l.purchaseOrder?.subCategory, l.purchaseOrder?.accessoriesItem, l.purchaseOrder?.accessoryType, l.purchaseOrder?.colorCode].filter(Boolean).join(', ')}</td>
+                  <td>{[l.item, l.purchaseOrder?.subCategory, l.purchaseOrder?.accessoriesItem, l.purchaseOrder?.colorCode].filter(Boolean).join(', ')}</td>
                   <td className="num">{qty(l.receivingQty)} {l.uom}</td>
                   <td className="num">{money(l.inventoryRate)}</td>
                   <td className="num">{money(l.amount)}</td>
@@ -1566,9 +1619,9 @@ export function PartOfDocument({ header, to, label }) {
   const count = header?._count?.lines ?? 1;
   if (!header || count <= 1) return null;
   return (
-    <Alert kind="info">
-      This is one line of {label} <Link to={to}><strong>{header.poNo ?? header.quotationNo ?? header.grnNo}</strong></Link>{' '}
-      ({count} lines). <Link to={to}>Open the whole document</Link>.
-    </Alert>
+    // Just the way back to the whole document - no sentence about it.
+    <Link className="doc-parent" to={to} title={`Open the whole ${label}`}>
+      ‹ {header.poNo ?? header.quotationNo ?? header.grnNo} · {count} lines
+    </Link>
   );
 }

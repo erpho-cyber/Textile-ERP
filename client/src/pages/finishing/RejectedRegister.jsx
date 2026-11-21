@@ -17,7 +17,7 @@ import { Alert, EmptyState, Field, PageHeader, Pagination, SortableTh, Spinner, 
 import { fmtDate, fmtEnum, fmtNum } from '../../utils/format.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
-import { QC_TABS } from './ExternalQcPages.jsx';
+import { QC_TABS } from './qcTabs.js';
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
 
 const n0 = (v) => fmtNum(v, { decimals: 0 });

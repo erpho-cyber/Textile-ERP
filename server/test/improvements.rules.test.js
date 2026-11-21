@@ -88,14 +88,15 @@ describe('Shade and dye lot - one bag, one shade', () => {
     assert.match(v.message, /FAB-1/);
   });
 
-  test('a different lot is a mix even at the same shade', () => {
+  test('dye lot is not compared - only the shade', () => {
     const v = assessShadeMix({ rollNo: 'FAB-2', shade: 'A', dyeLot: 'L-78' }, [first]);
-    assert.deepEqual(v.conflicts, ['dyeLot']);
+    assert.equal(v.ok, true);
+    assert.equal(assessShadeMix({ rollNo: 'FAB-2', shade: 'A' }, [first]).ok, true);
   });
 
   test('an ungraded roll on a graded line is a mix - unknown is not a match', () => {
     const v = assessShadeMix({ rollNo: 'FAB-2' }, [first]);
-    assert.deepEqual(v.conflicts, ['shade', 'dyeLot']);
+    assert.deepEqual(v.conflicts, ['shade']);
   });
 
   test('ungraded against ungraded is not a mix', () => {

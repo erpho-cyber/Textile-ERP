@@ -103,7 +103,7 @@ const ironingPost = async (body) => {
   return res;
 };
 const qcPost = async (body) => {
-  const res = await call('POST', '/api/external-qc', { as: 'extqc', body: { ...OS(), agencyId: agency.id, entryDate: today, ...body } });
+  const res = await call('POST', '/api/external-qc', { as: 'extqc', body: { ...OS(), agencyId: agency.id, stitchingUnit: UNIT2, entryDate: today, ...body } });
   if (res.status === 201) qcIds.push(res.body.data.id);
   return res;
 };
@@ -437,11 +437,37 @@ describe('External QC and the Alteration Unit', { skip }, () => {
     assert.equal(o.approvedPct, '90.0%');
     assert.equal(Number(o.pcsBackToIroning), 25);
 
+    // The headline tiles read the totals of the whole filter.
+    const t = byOrder.body.data.totals;
+    assert.ok(Number(t.inspections) >= 1);
+    assert.equal(Number(t.offered), byOrder.body.data.rows.reduce((a, r) => a + Number(r.pcsOffered), 0));
+
+    // Worst first: no row has a higher rejected share than the one above it.
+    const rej = byOrder.body.data.rows.map((r) => (r.rejectedPct === '-' ? -1 : parseFloat(r.rejectedPct)));
+    for (let i = 1; i < rej.length; i += 1) assert.ok(rej[i - 1] >= rej[i], `row ${i} out of order`);
+
     const byReason = await call('GET', `/api/reports/external-qc-by-reason?orderId=${opt.orderId}`, { as: 'extqc' });
     const iron = byReason.body.data.rows.find((r) => r.reason === 'Iron');
     assert.equal(Number(iron.pcsTotal), 25);
     assert.equal(iron.goesTo, 'Ironing (Re-iron)');
     assert.equal(byReason.body.data.rows.find((r) => r.reason === 'Defected').goesTo, 'Alteration Unit');
+    const top = [...byReason.body.data.rows].sort((a, b) => Number(b.pcsTotal) - Number(a.pcsTotal))[0];
+    assert.equal(byReason.body.data.totals.topReason, `${top.reason} (${top.pctOfFaulty})`);
+  });
+
+  test('External QC reports: the style filter', async () => {
+    const mine = await call('GET', `/api/reports/external-qc-by-order?orderId=${opt.orderId}&styleId=${opt.styleId}`, { as: 'extqc' });
+    assert.equal(mine.status, 200, JSON.stringify(mine.body));
+    assert.ok(mine.body.data.rows.length > 0);
+    assert.ok(mine.body.data.rows.every((r) => r.styleNo === opt.styleNo));
+
+    const none = '00000000-0000-4000-8000-000000000000';
+    for (const key of ['external-qc-by-order', 'external-qc-by-reason', 'checker-report']) {
+      const res = await call('GET', `/api/reports/${key}?orderId=${opt.orderId}&styleId=${none}`, { as: 'extqc' });
+      assert.equal(res.status, 200, `${key}: ${JSON.stringify(res.body)}`);
+      const faulty = key === 'checker-report' ? res.body.data.totals.allFaulty : res.body.data.totals.offered;
+      assert.equal(Number(faulty), 0, key);
+    }
   });
 
   test('the Checker Report carries the external rejects traced to each checker code', async () => {
@@ -451,6 +477,10 @@ describe('External QC and the Alteration Unit', { skip }, () => {
     assert.equal(Number(mine.pcsExternalFaulty), 25);
     assert.equal(mine.checkerName, checker.empName);
     assert.equal(Number(res.body.data.rows.find((r) => r.checkerCode === 'X-9').pcsExternalFaulty), 10);
+
+    const t = res.body.data.totals;
+    assert.equal(Number(t.checkers), res.body.data.rows.length);
+    assert.equal(Number(t.traced) + Number(t.untraced), Number(t.allFaulty));
   });
 
   test('the inspection report: a PDF or a photo, nothing else', async () => {
@@ -484,8 +514,8 @@ describe('External QC and the Alteration Unit', { skip }, () => {
   test('the roles: each desk records only its own stage; the Director reads', async () => {
     const bag = bagOf((await bagsOfOrder()).rows, 'Defected', 'ALTERATION');
     assert.equal((await call('POST', '/api/alteration', { as: 'extqc', body: { staffId: staff.id, lines: [{ receiptId: bag.id, pcsAltered: '1' }] } })).status, 403);
-    assert.equal((await call('POST', '/api/external-qc', { as: 'alteration', body: { ...OS(), agencyId: agency.id, pcsOffered: '1', pcsApproved: '1' } })).status, 403);
-    assert.equal((await call('POST', '/api/external-qc', { as: 'finishing', body: { ...OS(), agencyId: agency.id, pcsOffered: '1', pcsApproved: '1' } })).status, 403);
+    assert.equal((await call('POST', '/api/external-qc', { as: 'alteration', body: { ...OS(), agencyId: agency.id, stitchingUnit: UNIT2, pcsOffered: '1', pcsApproved: '1' } })).status, 403);
+    assert.equal((await call('POST', '/api/external-qc', { as: 'finishing', body: { ...OS(), agencyId: agency.id, stitchingUnit: UNIT2, pcsOffered: '1', pcsApproved: '1' } })).status, 403);
     assert.equal((await call('GET', `/api/external-qc/${qcIds[0]}`, { as: 'dinesh' })).status, 200);
     assert.equal((await call('DELETE', `/api/external-qc/${qcIds[0]}`, { as: 'dinesh' })).status, 403);
     assert.equal((await call('GET', '/api/rejected-register', { as: 'dinesh' })).status, 200);

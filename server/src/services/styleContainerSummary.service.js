@@ -406,8 +406,12 @@ async function fabricIssues(stage, purposes, f) {
   );
 }
 
-/** Everything that names a container for an order (and perhaps a style). */
-async function loadContainerOf() {
+/**
+ * Everything that names a container for an order (and perhaps a style).
+ * Exported for the Fabric Mapping report, which must place a lot in the same
+ * container this summary does.
+ */
+export async function loadContainerOf() {
   const [plans, issues, challans, orders] = await Promise.all([
     prisma.planApproval.findMany({
       where: { ...notDeleted, ...liveWorkflow, containerNo: { not: null }, OR: [{ isCurrent: true }, { supersedesId: null, supersededBy: { none: {} } }] },
@@ -571,4 +575,60 @@ export async function detail(auth, query) {
   const byUom = {};
   for (const r of rows) byUom[r.uom] = (byUom[r.uom] ?? ZERO).plus(D(r.qty));
   return { stage: { key: stage.key, label: stage.label, group: stage.group }, rows, total: asList(byUom) };
+}
+
+// ===========================================================================
+//  DOWNLOAD
+// ===========================================================================
+
+/**
+ * The summary as a flat table for Excel or CSV: one row per style (or
+ * container) and a Total row, one column per stage this person may see.
+ *
+ * A stage held in one unit throughout - pieces, or metres only - is a number
+ * column with the unit in its heading, so it sums in Excel. A stage that mixes
+ * units (metres and kilos) cannot honestly be one number, so it is written as
+ * text, "1,200 Mtrs + 40 Kgs", exactly as the screen shows it.
+ */
+export async function exportTable(auth, query) {
+  const s = await summary(auth, query);
+  const byContainer = s.by === 'container';
+  const all = [...s.rows.map((r) => r.values), s.totals];
+
+  const stageColumns = s.stages.map((st) => {
+    const uoms = new Set(all.flatMap((v) => (v[st.key] ?? []).map((x) => x.uom)));
+    const single = all.every((v) => (v[st.key] ?? []).length <= 1) && uoms.size <= 1;
+    const uom = [...uoms][0];
+    return {
+      key: st.key,
+      label: single && uom ? `${st.label} (${uom})` : st.label,
+      format: single ? 'qty' : 'text',
+    };
+  });
+
+  const cellOf = (list, numeric) => {
+    if (!list?.length) return numeric ? '0' : null;
+    if (numeric) return list[0].qty;
+    return list.map((x) => `${Number(x.qty).toLocaleString('en-IN')} ${x.uom}`).join(' + ');
+  };
+  const rowOf = (label, orders, related, values) => ({
+    label,
+    orders: orders.join(', ') || null,
+    related: related.join(', ') || null,
+    ...Object.fromEntries(stageColumns.map((c) => [c.key, cellOf(values[c.key], c.format === 'qty')])),
+  });
+
+  return {
+    title: byContainer ? 'Style & Container Summary - by container' : 'Style & Container Summary - by style',
+    columns: [
+      { key: 'label', label: byContainer ? 'Container' : 'Style', format: 'text' },
+      { key: 'orders', label: 'Orders', format: 'text' },
+      { key: 'related', label: byContainer ? 'Styles' : 'Containers', format: 'text' },
+      ...stageColumns,
+    ],
+    rows: [
+      ...s.rows.map((r) => rowOf(r.label, r.orders, r.related, r.values)),
+      rowOf('Total', [], [], s.totals),
+    ],
+  };
 }

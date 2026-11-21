@@ -63,10 +63,12 @@ import {
   QtyStepper,
   FloorStep,
 } from '../../components/mobile.jsx';
-import { CollapsibleField, Field, PageHeader, TextArea, TextInput } from '../../components/ui.jsx';
+import { CollapsibleField, Field, PageHeader, RecordSelect, TextArea, TextInput } from '../../components/ui.jsx';
 import { fmtEnum, fmtNum, fmtVendor, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
 import { useDraft, useKeepDraft, useRemountKey } from '../../hooks/useDraft.js';
+
+const employeeLabel = (e) => `${e.empName} (${e.empId})`;
 
 /**
  * The purposes, as big buttons.
@@ -135,7 +137,6 @@ function FabricIssueFields({ onDiscardDraft }) {
   const [issuedToId, setIssuedToId] = useState(d.issuedToId ?? '');
   const [issuedToName, setIssuedToName] = useState(d.issuedToName ?? '');
   const [remarks, setRemarks] = useState(d.remarks ?? '');
-  const [deliveryDate, setDeliveryDate] = useState(d.deliveryDate ?? '');
 
   /*
    * Which step is open. Derived would be wrong: after choosing a roll the flow
@@ -152,7 +153,7 @@ function FabricIssueFields({ onDiscardDraft }) {
 
   useKeepDraft(draft, {
     rollIds, qtys, orderId, purpose, vendorId, employeeId, issuedByName,
-    issuedToId, issuedToName, remarks, deliveryDate, step,
+    issuedToId, issuedToName, remarks, step,
   });
 
   /*
@@ -284,7 +285,6 @@ function FabricIssueFields({ onDiscardDraft }) {
       issuedByEmployeeId: employeeId || null,
       issuedByName: issuedByName || null,
       issuedToName: issuedTo || null,
-      deliveryDate: deliveryDate || null,
       remarks: remarks || null,
     };
     try {
@@ -401,9 +401,7 @@ function FabricIssueFields({ onDiscardDraft }) {
               fmtEnum(r.stage),
               r.location,
               r.orderNo ? `for ${r.orderNo}` : null,
-              r.shade || r.dyeLot
-                ? [r.shade && `shade ${r.shade}`, r.dyeLot && `lot ${r.dyeLot}`].filter(Boolean).join(', ')
-                : null,
+              r.shade ? `shade ${r.shade}` : null,
             ]
               .filter(Boolean)
               .join(', ')}
@@ -492,24 +490,15 @@ function FabricIssueFields({ onDiscardDraft }) {
             ))}
           </div>
 
-          {firstPreview?.willMoveTo && purpose && (
-            <FloorAlert kind="info">
-              After this issue {many ? 'the rolls' : 'the roll'} will be at{' '}
-              <strong>{firstPreview.willMoveTo}</strong>, at stage{' '}
-              <strong>{fmtEnum(firstPreview.willBecomeStage)}</strong>.
-            </FloorAlert>
-          )}
-
           {needsVendor && (
             <Field label="Job worker" required hint="The fabric is leaving the factory.">
-              <select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-                <option value="">Choose the {purpose.toLowerCase()} unit…</option>
-                {vendors.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {fmtVendor(v)}
-                  </option>
-                ))}
-              </select>
+              <RecordSelect
+                options={vendors}
+                getLabel={fmtVendor}
+                placeholder={`Choose the ${purpose.toLowerCase()} unit…`}
+                value={vendorId}
+                onChange={(e) => setVendorId(e.target.value)}
+              />
             </Field>
           )}
 
@@ -551,6 +540,7 @@ function FabricIssueFields({ onDiscardDraft }) {
             </div>
           )}
 
+          <div className={many ? 'floor-pair' : undefined}>
           {rollIds.map((id) => {
             const availability = previews[id]?.availability;
             const r = picked.find((x) => x.id === id);
@@ -569,6 +559,7 @@ function FabricIssueFields({ onDiscardDraft }) {
               />
             );
           })}
+          </div>
 
           {short.length > 0 && (
             <FloorAlert kind="error" title="Not enough stock">
@@ -590,38 +581,31 @@ function FabricIssueFields({ onDiscardDraft }) {
             </div>
           )}
 
+          <div className="floor-pair">
           <Field label="Issued by" required>
-            <select
+            <RecordSelect
+              options={employees}
+              getLabel={employeeLabel}
+              placeholder="Choose the person issuing…"
               value={employeeId}
               onChange={(e) => {
                 setEmployeeId(e.target.value);
                 setIssuedByName('');
               }}
-            >
-              <option value="">Choose the person issuing…</option>
-              {employees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.empName} ({e.empId})
-                </option>
-              ))}
-            </select>
+            />
           </Field>
 
           <Field label="Issued to" required={needsIssuedTo} hint="The person receiving the fabric.">
-            <select
+            <RecordSelect
+              options={issuedToOptions}
+              getLabel={employeeLabel}
+              placeholder="Choose who receives it…"
               value={issuedToId}
               onChange={(e) => {
                 setIssuedToId(e.target.value);
                 setIssuedToName('');
               }}
-            >
-              <option value="">Choose who receives it…</option>
-              {issuedToOptions.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.empName} ({e.empId})
-                </option>
-              ))}
-            </select>
+            />
           </Field>
           <Field label="…or type a name" hint="If they are not on the employee list.">
             <TextInput
@@ -631,20 +615,12 @@ function FabricIssueFields({ onDiscardDraft }) {
             />
           </Field>
 
-          <Field label="Delivery date">
-            <input
-              type="date"
-              value={deliveryDate}
-              min={todayInput()}
-              onChange={(e) => setDeliveryDate(e.target.value)}
-            />
-          </Field>
-
           <CollapsibleField>
             <Field label="Remarks">
               <TextArea rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} />
             </Field>
           </CollapsibleField>
+          </div>
 
           <div className="floor-actions">
             <BigButton kind="ghost" onClick={() => navigate('/fabric-issues')}>

@@ -347,6 +347,9 @@ const DATASETS = [
     filters: ['itemCategory', 'isActive', 'lowStock'],
     sortable: inventoryService.ITEM_SORTABLE,
     defaultSort: 'itemCode',
+    // The Item Master's import columns, so a downloaded file can be edited
+    // and sent straight back.
+    columns: importColumns('items'),
     fetch: (q) => inventoryService.listItems(q),
   },
   {
@@ -577,7 +580,7 @@ const DATASETS = [
     title: 'External QC',
     group: 'Finishing',
     module: 'EXTERNAL_QC',
-    filters: ['orderId', 'styleId', 'agencyId', 'checkerCode', 'dateFrom', 'dateTo'],
+    filters: ['orderId', 'styleId', 'agencyId', 'stitchingUnit', 'checkerCode', 'dateFrom', 'dateTo'],
     sortable: externalQcService.SORTABLE,
     defaultSort: 'entryDate',
     defaultDir: 'desc',

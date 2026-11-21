@@ -329,7 +329,6 @@ laptop with nothing installed but Node. What each file asserts:
 | `excessRules` | 13 | which rule applies to which item, and that a rule needing no approval still has a ceiling |
 | `improvements` | 34 | buyer order pricing; one bag, one shade; approval notifications; after-commit hooks; FOB costing; multi-line documents |
 | `costing-and-cutting` | 23 | panels from the style; the five-term fabric equation; planned versus actual consumption; FIFO cost layers; the cut-pieces sample check |
-| `accessoryVariety` | 6 | two varieties of one item are two stock items; which BOM line bounds a PO |
 | `planning.fabricStock` | 19 | which bucket a roll is in; what is still to arrive; whether the store covers a cutting plan |
 | `stitching` | 20 | remaining = deliverable − actual; never more stitched than was cut for the unit; which unit a login works for; the hourly grid; printing after stitching |
 | `inlineQc` | 21 | two check types on one screen; pieces checked and rejected; defects and Inform To; only the person named marks a defect Resolved |

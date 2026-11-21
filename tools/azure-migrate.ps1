@@ -70,8 +70,13 @@ try {
 
   Push-Location (Join-Path $repo 'server')
   try {
-    $prismaCli = Join-Path $PWD 'node_modules\prisma\build\index.js'
-    if (-not (Test-Path $prismaCli)) { throw 'The server Prisma CLI is not installed. Run npm install from the repository root.' }
+    # npm workspaces usually hoist prisma to the root node_modules; a version
+    # conflict would leave it under server\node_modules instead.
+    $prismaCli = @(
+      (Join-Path $PWD 'node_modules\prisma\build\index.js'),
+      (Join-Path $repo 'node_modules\prisma\build\index.js')
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $prismaCli) { throw 'The Prisma CLI is not installed. Run npm install from the repository root.' }
 
     Write-Host "`n--- Migration status (read-only) ---" -ForegroundColor Cyan
     node $prismaCli migrate status

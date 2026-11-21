@@ -35,6 +35,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { env } from '../config/env.js';
+import { ApiError } from '../utils/ApiError.js';
 
 export const EMBEDDING_MODEL = 'Xenova/all-MiniLM-L6-v2';
 export const DIMENSIONS = 384;
@@ -48,7 +49,12 @@ let loading = null;
 
 function extractor() {
   loading ??= (async () => {
-    const { pipeline, env: hf } = await import('@huggingface/transformers');
+    // An optional dependency: the Azure deploy skips it (tools/azure-deploy.ps1)
+    // because its ONNX runtime outlasts the App Service build.
+    const { pipeline, env: hf } = await import('@huggingface/transformers').catch((err) => {
+      if (err?.code !== 'ERR_MODULE_NOT_FOUND') throw err;
+      throw new ApiError(503, 'Document search is not installed on this server.');
+    });
     hf.cacheDir = env.ASSISTANT_MODEL_CACHE || path.join(os.tmpdir(), 'erp-assistant-model');
     return pipeline('feature-extraction', EMBEDDING_MODEL, { dtype: 'fp32' });
   })();

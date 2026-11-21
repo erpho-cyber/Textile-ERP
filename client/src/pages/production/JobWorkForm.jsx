@@ -27,7 +27,7 @@ import {
   useSubmit,
   useZodForm,
 } from '../../components/form.jsx';
-import { Alert, CollapsibleField, Field, RecordSelect, Spinner, TextInput } from '../../components/ui.jsx';
+import { CollapsibleField, Field, RecordSelect, Spinner, TextInput } from '../../components/ui.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import { fmtNum, fmtOrderStyle, fmtVendor, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
@@ -289,12 +289,6 @@ export default function JobWorkForm({ processes = [], onSaved, onCancel }) {
         preview?.nextJobNo ? `Will be numbered ${preview.nextJobNo}, the ${meta?.label.toLowerCase()} series.` : undefined
       }
     >
-      {meta && (
-        <Alert kind="info">
-          <strong>{meta.documentName}</strong> goes to a {meta.vendorLabel.toLowerCase()}, and its
-          loss is measured as <strong>{meta.lossLabel.toLowerCase()}</strong>.
-        </Alert>
-      )}
 
       {/*
         C16 - THE ROLLS, AS A GRID.

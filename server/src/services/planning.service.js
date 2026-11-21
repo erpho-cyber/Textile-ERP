@@ -515,11 +515,14 @@ async function validateLines(lines) {
 }
 
 /**
- * ONLY STITCHING IS SPLIT BY UNIT. Cutting, packing and dispatch are done in
- * one place, so their lines carry no unit - one sent anyway is dropped rather
- * than stored against a plan whose screen no longer shows it.
+ * CUTTING AND STITCHING ARE SPLIT BY UNIT. Cutting is done line-wise - each
+ * line's pieces are cut for it - and stitching happens on those lines. Iron,
+ * packing and dispatch are done in one place, so their lines carry no unit;
+ * one sent anyway is dropped rather than stored against a plan whose screen
+ * does not show it.
  */
-export const departmentUsesUnit = (planDepartment) => planDepartment === 'STITCHING';
+export const departmentUsesUnit = (planDepartment) =>
+  planDepartment === 'CUTTING' || planDepartment === 'STITCHING';
 
 /** Numbers the lines 1..n in date order, so the grid always reads like the sheet. */
 function normaliseLines(lines, planDepartment) {

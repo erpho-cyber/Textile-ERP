@@ -111,6 +111,42 @@ try {
   Good "$fileCount files"
 
   # -------------------------------------------------------------------------
+  Step 'Installing node_modules for Linux, here'
+  # NOT ON AZURE. Oryx's `npm install` on the B1 worker kept running past the
+  # ~8-10 minutes after which Kudu restarts the SCM container, and on
+  # 2026-11-17 an abandoned build left wwwroot with NO node_modules - the site
+  # was down until a pre-built package went up. So the package arrives ready
+  # to run and SCM_DO_BUILD_DURING_DEPLOYMENT is set to false below.
+  #
+  # Every runtime dependency is plain JavaScript except Prisma's query engine,
+  # which `prisma generate` downloads for debian-openssl-3.0.x (binaryTargets
+  # in schema.prisma). The optional @huggingface/transformers (the assistant's
+  # document search, ~450 MB of ONNX runtime) is left out; embedding.service.js
+  # answers 503 without it.
+  $ErrorActionPreference = 'Continue'
+  Push-Location $pkg
+  try {
+    npm install --omit=optional --os=linux --cpu=x64 --ignore-scripts --no-audit --no-fund --loglevel=error
+    if ($LASTEXITCODE -ne 0) { throw 'npm install failed.' }
+    node node_modules\prisma\build\index.js generate --schema prisma\schema.prisma
+    if ($LASTEXITCODE -ne 0) { throw 'prisma generate failed.' }
+    npm prune --omit=dev --omit=optional --os=linux --cpu=x64 --no-audit --no-fund --loglevel=error
+    if ($LASTEXITCODE -ne 0) { throw 'npm prune failed.' }
+  } finally {
+    Pop-Location
+    $ErrorActionPreference = 'Stop'
+  }
+  $engine = Get-ChildItem (Join-Path $pkg 'node_modules\.prisma\client') -Filter 'libquery_engine-debian-openssl-3.0.x*' -ErrorAction SilentlyContinue
+  if (-not $engine) { throw 'The Linux Prisma query engine is missing from node_modules\.prisma\client - the app would not start.' }
+  foreach ($must in 'express', '@prisma\client', 'jsonwebtoken', 'zod') {
+    if (-not (Test-Path (Join-Path $pkg "node_modules\$must\package.json"))) { throw "node_modules\$must is missing." }
+  }
+  # The Windows engine is dead weight on Linux.
+  Get-ChildItem (Join-Path $pkg 'node_modules\.prisma\client') -Filter '*windows*' | Remove-Item -Force
+  $fileCount = @(Get-ChildItem -Path $pkg -Recurse -File).Count
+  Good "$fileCount files with node_modules; engine $($engine.Name)"
+
+  # -------------------------------------------------------------------------
   Step 'Zipping with forward-slash entry names'
   # See note 1 at the top. Entry names are written verbatim into both the local
   # header and the central directory, so passing '/' is what makes this correct.
@@ -128,15 +164,19 @@ try {
 
   # The verification that note 1 is about. Walk the raw bytes, find every local
   # file header (PK\x03\x04), read the name length at +26 and the name at +30.
+  # Searched as a Latin-1 string (one char per byte) because a PowerShell loop
+  # over every byte takes minutes once node_modules is in the zip.
   $bytes = [System.IO.File]::ReadAllBytes($zip)
+  $text = [Text.Encoding]::GetEncoding(28591).GetString($bytes)
+  $sig = 'PK' + [char]3 + [char]4
   $bad = 0; $total = 0
-  for ($i = 0; $i -lt $bytes.Length - 30; $i++) {
-    if ($bytes[$i] -eq 0x50 -and $bytes[$i+1] -eq 0x4B -and $bytes[$i+2] -eq 0x03 -and $bytes[$i+3] -eq 0x04) {
-      $len  = [BitConverter]::ToUInt16($bytes, $i + 26)
-      $name = [Text.Encoding]::UTF8.GetString($bytes, $i + 30, $len)
-      $total++
-      if ($name.Contains('\')) { $bad++ }
-    }
+  $i = $text.IndexOf($sig, [StringComparison]::Ordinal)
+  while ($i -ge 0 -and $i -lt $bytes.Length - 30) {
+    $len  = [BitConverter]::ToUInt16($bytes, $i + 26)
+    $name = [Text.Encoding]::UTF8.GetString($bytes, $i + 30, $len)
+    $total++
+    if ($name.Contains('\')) { $bad++ }
+    $i = $text.IndexOf($sig, $i + 4, [StringComparison]::Ordinal)
   }
   if ($total -eq 0) { throw 'Could not read any local file headers - the zip is malformed.' }
   if ($bad -gt 0) {
@@ -159,7 +199,17 @@ try {
   Good "signed in as $who"
 
   # -------------------------------------------------------------------------
-  Step 'Deploying the API (this runs npm install on the worker - about 4-6 min)'
+  Step 'Switching off the build on Azure'
+  # The package already carries node_modules; see 'Installing node_modules'.
+  $ErrorActionPreference = 'Continue'
+  az webapp config appsettings set -g $rg -n $webapp --settings SCM_DO_BUILD_DURING_DEPLOYMENT=false --output none
+  $setExit = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($setExit -ne 0) { throw 'Could not set SCM_DO_BUILD_DURING_DEPLOYMENT=false.' }
+  Good 'SCM_DO_BUILD_DURING_DEPLOYMENT=false'
+
+  # -------------------------------------------------------------------------
+  Step 'Deploying the API (pre-built - no npm install on the worker)'
   # Exit code deliberately ignored - see note 3. Kudu is the authority.
   #
   # NO `2>&1` AND NO `2>$null` ON `az`. In Windows PowerShell 5.1, redirecting a

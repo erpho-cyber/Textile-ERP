@@ -803,7 +803,6 @@ function GrnBody({ doc }) {
               <th>UOM</th>
               <th>Color</th>
               <th>Shade</th>
-              <th>Dye lot</th>
               <th>GSM</th>
               <th className="num">Width</th>
               <th>Location</th>
@@ -817,7 +816,6 @@ function GrnBody({ doc }) {
                 <td>{r.uom}</td>
                 <td>{r.colorCode ?? '-'}</td>
                 <td>{r.shade ?? '-'}</td>
-                <td>{r.dyeLot ?? '-'}</td>
                 <td>{r.gsm ?? '-'}</td>
                 <td className="num">{r.width ? fmtNum(r.width) : '-'}</td>
                 <td>{r.location ?? '-'}</td>
@@ -870,7 +868,6 @@ function fabricSpec(f) {
     f.gsm && (/gsm/i.test(String(f.gsm)) ? f.gsm : `${f.gsm} GSM`),
     f.width && `Width ${fmtNum(f.width)}`,
     f.shade && `Shade ${f.shade}`,
-    f.dyeLot && `Lot ${f.dyeLot}`,
   ]
     .filter(Boolean)
     .join(', ');

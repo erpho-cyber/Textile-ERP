@@ -375,9 +375,9 @@ export function CheckList({ checks = [], title = 'Verification' }) {
       </div>
       <ol className="checklist-items">
         {checks.map((c) => (
-          <li key={c.code} className={c.passed ? 'check-pass' : 'check-fail'}>
+          <li key={c.code} className={!c.passed ? 'check-fail' : c.warning ? 'check-pass check-warn' : 'check-pass'}>
             <span className="check-mark" aria-hidden="true">
-              {c.passed ? '✓' : '✕'}
+              {!c.passed ? '✕' : c.warning ? '!' : '✓'}
             </span>
             <span className="check-body">
               <span className="check-label">{c.label}</span>

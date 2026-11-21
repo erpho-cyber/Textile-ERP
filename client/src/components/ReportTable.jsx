@@ -14,11 +14,17 @@ import TableWrap from './TableWrap.jsx';
 
 export const isNumeric = (format) => format === 'qty' || format === 'money';
 
-export default function ReportTable({ report }) {
+/**
+ * @param onDrill  opens a row that carries `drill` (a GRN, on the fabric
+ *                 reports) in place, instead of following its `route`
+ */
+export default function ReportTable({ report, onDrill }) {
   const navigate = useNavigate();
+  const openOf = (row) =>
+    row.drill && onDrill ? () => onDrill(row) : row.route ? () => navigate(row.route) : undefined;
   return (
     <TableWrap>
-      <table className="data">
+      <table className="data report-table">
         <thead>
           <tr>
             {report.columns.map((col) => (
@@ -37,12 +43,18 @@ export default function ReportTable({ report }) {
             </tr>
           )}
           {report.rows.map((row, i) => (
-            <tr className="clickable"
+            <tr
+              // `alert` is set by the server on a row past its threshold: 'bad'
+              // to act on now (a delayed lot, an overdue shipment), 'warn' to
+              // watch (below reorder, short for open orders).
+              className={
+                row.alert === 'warn' ? 'clickable row-warn' : row.alert ? 'clickable row-bad' : 'clickable'
+              }
               // Grouped reports (by order, by reason ...) have no row id; the
               // position is stable for one render of one page.
               key={row.id ?? i}
-              onClick={row.route ? () => navigate(row.route) : undefined}
-              style={row.route ? { cursor: 'pointer' } : undefined}
+              onClick={openOf(row)}
+              style={openOf(row) ? { cursor: 'pointer' } : undefined}
             >
               {report.columns.map((col) => (
                 <td key={col.key} className={isNumeric(col.format) ? 'num' : ''}>
@@ -64,7 +76,8 @@ export function ReportCell({ value, format }) {
   }
   switch (format) {
     case 'qty':
-      return fmtNum(value);
+      // Zero recedes, so the quantities that are there stand out.
+      return Number(value) === 0 ? <span className="faint">0</span> : fmtNum(value);
     case 'money':
       return fmtMoney(value);
     case 'date':

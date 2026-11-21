@@ -48,7 +48,7 @@ import {
   TextInput,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, Figure, Figures } from '../shared/Detail.jsx';
 import { fmtDate, fmtDateTime, fmtNum, fmtOrder } from '../../utils/format.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
@@ -327,6 +327,16 @@ export function InlineQcDetail() {
       />
       {banner && <Alert kind={banner.kind} onDismiss={() => setBanner(null)}>{banner.text}</Alert>}
 
+      <Figures>
+        <Figure label="Pcs checked" value={n0(row.pcsChecked)} />
+        <Figure
+          label="Pcs rejected"
+          value={n0(row.pcsRejected)}
+          tone={Number(row.pcsRejected) > 0 ? 'warn' : undefined}
+        />
+        <Figure label="Rejection" value={row.rejectionPct} />
+      </Figures>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">{isSize ? 'Size check' : 'Workmanship check'}</div>
         <div className="card-body">
@@ -338,8 +348,6 @@ export function InlineQcDetail() {
             <Detail label="Style" value={row.style?.styleNo} mono sub={row.style?.styleDescription} />
             {isSize && <Detail label="Operation" value={row.operation} />}
             {isSize && <Detail label="Size measurement" value={row.sizeMeasurement} />}
-            <Detail label="Pcs checked" value={<strong>{n0(row.pcsChecked)}</strong>} />
-            <Detail label="Pcs rejected" value={n0(row.pcsRejected)} sub={row.rejectionPct} showEmpty />
             <Detail label="Inform to" value={row.informToName} showEmpty />
             <Detail label="Checked by" value={row.recordedByName} sub={fmtDateTime(row.updatedAt)} />
             {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
@@ -849,9 +857,6 @@ function InlineQcModal({ ctx, existing, initialType = 'SIZE', onClose, onSaved }
                 </tbody>
               </table>
             </TableWrap>
-            <p className="hint" style={{ marginTop: 4 }}>
-              One piece can have more than one defect, so these need not add up to Pcs rejected.
-            </p>
           </div>
         )}
         <Field label="Inform to" required={form.defects.length > 0} hint="The defects go to this person's Action needed list.">

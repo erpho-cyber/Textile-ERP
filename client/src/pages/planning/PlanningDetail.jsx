@@ -26,9 +26,11 @@ import {
   STATE_BADGE,
   STATE_LABEL,
   UnitAllocationTable,
+  departmentUsesUnit,
   fmtDate,
   fmtQty, fmtEnum } from './planningShared.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
+import { Detail, DocTitle } from '../shared/Detail.jsx';
 import { TrailTable } from '../../components/workflow.jsx';
 
 const STATUS_OPTIONS = [
@@ -121,8 +123,8 @@ export default function PlanningDetail() {
   /* A cutting plan allots the fabric that will be issued to the floor; the
      other three departments allot pieces. See planning.service.js. */
   const isCutting = plan.planDepartment === 'CUTTING';
-  /* Only stitching is split across units - departmentUsesUnit on the server. */
-  const usesUnit = plan.planDepartment === 'STITCHING';
+  /* Cutting is done line-wise and stitching on those lines. */
+  const usesUnit = departmentUsesUnit(plan.planDepartment);
 
   /* Mirrors ALLOTMENT_LABEL in planning.service.js. */
   const ALLOTMENT_LABEL = {
@@ -136,7 +138,12 @@ export default function PlanningDetail() {
   return (
     <>
       <PageHeader
-        title={`Plan ${plan.planNo}${plan.version > 1 ? ` v${plan.version}` : ''}`}
+        title={
+          <DocTitle no={`${plan.planNo}${plan.version > 1 ? ` v${plan.version}` : ''}`}>
+            <span className={`badge ${STATE_BADGE[plan.state]}`}>{STATE_LABEL[plan.state]}</span>
+            <StatusBadge status={plan.status} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/planning')}>
@@ -180,17 +187,14 @@ export default function PlanningDetail() {
       {/* --- The ceiling, stated before anything else --------------------- */}
       {!allocation.withinPermitted && (
         <Alert kind="error">
-          This plan allots <strong>{fmtQty(allocation.plannedQty)}</strong> pieces against an order
-          that permits <strong>{fmtQty(allocation.permittedQty)}</strong> &mdash; over by{' '}
-          {fmtQty(allocation.overBy)}. The order&apos;s excess must have changed since the plan was
-          drawn. It cannot be approved until the grid is brought back under the ceiling.
+          <strong>Over the ceiling by {fmtQty(allocation.overBy)} pieces.</strong>
         </Alert>
       )}
 
       {editable.state === 'SUBMITTED' && (
         <Alert kind="warning">
           Submitted to <strong>{plan.submittedTo}</strong> by {plan.submittedByName} on{' '}
-          {fmtDate(plan.submittedAt)} &mdash; awaiting a decision.
+          {fmtDate(plan.submittedAt)}.
           {canApprove && (
             <span className="row" style={{ marginTop: 8 }}>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => setDialog('approve')}>
@@ -207,51 +211,24 @@ export default function PlanningDetail() {
       {editable.state === 'REJECTED' && (
         <Alert kind="error">
           Rejected: {plan.rejectionReason}
-          {canEdit && ' Use Revise to open it for correction - that bumps the plan version.'}
         </Alert>
       )}
 
       {editable.state === 'APPROVED' && (
         <Alert kind="success">
-          Approved by {plan.approvedByName} on {fmtDate(plan.approvedAt)}. Cutting may be issued
-          against this plan.
+          Approved by {plan.approvedByName} on {fmtDate(plan.approvedAt)}.
         </Alert>
       )}
 
       {/* --- Allocation: every figure server-calculated ------------------- */}
-      <CeilingNote allocation={allocation} />
+      <CeilingNote allocation={allocation} showPlanned />
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
           <span>Plan</span>
-          {/*
-            NAME WHAT EACH BADGE IS, BECAUSE THEY LOOK LIKE A CONTRADICTION.
-
-            A plan carries two states that answer different questions, and
-            side by side with nothing to tell them apart they read as one
-            answer given twice and wrong: "Approved" next to "PENDING" looks
-            like the screen cannot make its mind up.
-
-              APPROVAL  has the plan been signed off.
-              STATUS    where the WORK has got to - pending, in progress, done.
-
-            An approved plan whose work has not started is exactly "Approved"
-            and "Pending", and that is the normal case, not an error.
-          */}
-          <span className="row" style={{ gap: 14 }}>
-            <span className="badge-labelled">
-              <span className="badge-tag">Approval</span>
-              <span className={`badge ${STATE_BADGE[plan.state]}`}>{STATE_LABEL[plan.state]}</span>
-            </span>
-            <span className="badge-labelled">
-              <span className="badge-tag">Status</span>
-              <StatusBadge status={plan.status} />
-            </span>
-          </span>
         </div>
         <div className="card-body">
           <div className="form-grid detail-grid">
-            <Detail label="Plan No" value={plan.planNo} mono />
             <Detail label="Planning Department" value={fmtEnum(plan.planDepartment)} />
             <Detail label="Container No" value={plan.containerNo} />
             <Detail label="Plan Date" value={fmtDate(plan.planDate)} />
@@ -259,7 +236,6 @@ export default function PlanningDetail() {
             <Detail label="Style No" value={plan.styleNo} mono />
             <Detail label="Buyer" value={plan.order?.buyer?.buyerName} />
             <Detail label="Buyer Delivery Date" value={fmtDate(plan.order?.buyerDeliveryDate)} />
-            <Detail label="Order Qty" value={fmtQty(plan.orderQty)} />
             {plan.remarks && <Detail label="Remarks" value={plan.remarks} className="span-2" />}
           </div>
 
@@ -377,9 +353,6 @@ export default function PlanningDetail() {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
           <span>Unit allocation</span>
-          <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-            what each stitching unit is due
-          </span>
         </div>
         {unitAllocation.length === 0 ? (
           <div className="card-body muted">No units have been allotted yet.</div>
@@ -394,9 +367,6 @@ export default function PlanningDetail() {
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card-header">
             <span>Other plans on order {plan.order?.orderNo}</span>
-            <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-              each department plans the order independently
-            </span>
           </div>
           <TableWrap>
             <table className="data">
@@ -532,16 +502,6 @@ export default function PlanningDetail() {
   );
 }
 
-function Detail({ label, value, mono, className = '' }) {
-  return (
-    <div className={`field ${className}`}>
-      <label>{label}</label>
-      <div className={`detail-value${mono ? ' mono' : ''}`}>
-        {value || <span className="faint">-</span>}
-      </div>
-    </div>
-  );
-}
 
 /**
  * Submit, recall, approve, reject and revise - one dialog, because they differ
@@ -636,14 +596,13 @@ function FlowDialog({ plan, mode, onCancel, onDone }) {
 
         {plan.allocation.usesExcess && (
           <Alert kind="warning">
-            This plan uses {fmtQty(plan.allocation.excessUsedQty)} pieces of the excess the Director
-            approved on the order.
+            Uses {fmtQty(plan.allocation.excessUsedQty)} pieces of approved excess.
           </Alert>
         )}
 
         {mode === 'approve' && !plan.allocation.withinPermitted && (
           <Alert kind="error">
-            This plan is over the permitted quantity and will be refused. Send it back instead.
+            Over the permitted quantity.
           </Alert>
         )}
 

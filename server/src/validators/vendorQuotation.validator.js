@@ -38,7 +38,6 @@ const quotationBody = z.object({
   /// Accessory detail, mirroring the PO sheet (-> L_AccessoriesItem).
   accessoriesItem: optionalText(80),
   /// Free-text type of the accessory - "4-hole horn, 18L" for a Button.
-  accessoryType: optionalText(120),
   /// Excel: "Vendor Name" (Dropdown -> Vendor Master)
   vendorId: uuid,
   /// Excel: "Qty" (Manual)

@@ -1393,9 +1393,8 @@ model StyleBomLine {
   subCategory     String? @map("sub_category") @db.VarChar(60)
   /// L_AccessoriesItem when itemCategory = Accessories ("Cotton Handle")
   accessoriesItem String? @map("accessories_item") @db.VarChar(80)
-  /// L_AccessoryVariety, only when accessoriesItem is set: WHICH button or
-  /// zipper. Carried to the material plan, and from the quotation to the PO,
-  /// the GRN and the stock item, so the variety is chosen, never retyped.
+  /// Retired: no longer read or written. Kept so the values entered before
+  /// it was retired stay in the database.
   accessoryType   String? @map("accessory_type") @db.VarChar(120)
   /// Free description as it should print on the PO
   description     String? @db.VarChar(200)
@@ -2157,7 +2156,8 @@ model VendorQuotation {
   /// quotation can be converted into a PO without re-keying.
   subCategory         String?        @map("sub_category") @db.VarChar(60)
   accessoriesItem     String?        @map("accessories_item") @db.VarChar(80)
-  /// Free-text type of the accessory - for a Button, "4-hole horn, 18L"
+  /// Retired: no longer read or written. Kept so the values entered before
+  /// it was retired stay in the database.
   accessoryType       String?        @map("accessory_type") @db.VarChar(120)
   /// Excel: "Vendor Name" (Dropdown -> Vendor Master)
   vendorId            String         @map("vendor_id") @db.Uuid
@@ -2259,7 +2259,8 @@ model PurchaseOrder {
   /// Excel: "Accessories item" - sheet note: "it will appear only if they
   /// select accessory" (Dropdown -> L_AccessoriesItem)
   accessoriesItem String?       @map("accessories_item") @db.VarChar(80)
-  /// Free-text type of the accessory - for a Button, "4-hole horn, 18L"
+  /// Retired: no longer read or written. Kept so the values entered before
+  /// it was retired stay in the database.
   accessoryType   String?       @map("accessory_type") @db.VarChar(120)
   /// Size as the vendor must supply it - "18L", "20 cm", "1.25 in", "12 x 16".
   /// Free text: it prints on the PO and the vendor reads it as written.
@@ -2398,9 +2399,9 @@ model PurchaseOrder {
   /// Running receipt totals maintained by the GRN stage.
   receivedQty Decimal @default(0) @map("received_qty") @db.Decimal(18, 4)
 
-  gatePasses GatePass[]
+  gatePasses    GatePass[]
   gatePassLines GatePassLine[]
-  grns       Grn[]
+  grns          Grn[]
 
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById String?   @map("created_by_id") @db.Uuid
@@ -2623,7 +2624,6 @@ model GatePassLine {
   @@index([dyeIssueId])
   @@map("gate_pass_lines")
 }
-
 
 // ===========================================================================
 //  9. GRN (GOODS RECEIPT NOTE)
@@ -3189,10 +3189,8 @@ model InventoryItem {
   subCategory     String  @default("") @map("sub_category") @db.VarChar(60)
   /// L_AccessoriesItem
   accessoriesItem String  @default("") @map("accessories_item") @db.VarChar(80)
-  /// L_AccessoryVariety. Part of the identity: 18L horn buttons and 24L
-  /// metal buttons in the same colour are two stock items with two balances,
-  /// not one "Button" balance nobody can issue from correctly. Empty for
-  /// fabric and for accessories received before varieties existed.
+  /// Retired: no longer read or written. Kept so the values entered before
+  /// it was retired stay in the database.
   accessoryType   String  @default("") @map("accessory_type") @db.VarChar(120)
   /// L_ColorCode
   colorCode       String  @default("") @map("color_code") @db.VarChar(60)
@@ -3233,7 +3231,7 @@ model InventoryItem {
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
   deletedById String?   @map("deleted_by_id") @db.Uuid
 
-  @@unique([itemCategory, subCategory, accessoriesItem, accessoryType, colorCode, gsm, count, uom], name: "inventory_item_identity")
+  @@unique([itemCategory, subCategory, accessoriesItem, colorCode, gsm, count, uom], name: "inventory_item_identity")
   @@index([itemCategory])
   @@index([category])
   @@index([isActive])
@@ -3474,10 +3472,10 @@ model FabricIssue {
   /// Printed on the challan, so a batch shares it like the date and remarks.
   deliveryDate DateTime? @map("delivery_date") @db.Date
 
-  dyeIssues         DyeIssue[]         @relation("JobWorkFirstIssue")
-  cuttingIssues     CuttingIssue[]
+  dyeIssues             DyeIssue[]                @relation("JobWorkFirstIssue")
+  cuttingIssues         CuttingIssue[]
   /// ...and as a further fabric issue of a challan cut from several.
-  cuttingIssueLinks CuttingIssueFabricIssue[]
+  cuttingIssueLinks     CuttingIssueFabricIssue[]
   /// The receipts that accounted for this issue's cloth on the cutting floor.
   cutPiecesReceipts     CutPiecesReceipt[]
   /// ...as roll 2 onwards of a receipt cut from several rolls.
@@ -3672,8 +3670,8 @@ model DyeIssue {
   /// Excel-side status of the job work lot.
   status StatusGeneral @default(PENDING)
 
-  receipts   DyeingReceipt[]
-  gatePasses GatePass[]
+  receipts      DyeingReceipt[]
+  gatePasses    GatePass[]
   gatePassLines GatePassLine[]
 
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -4396,7 +4394,8 @@ model MaterialPlanLine {
   category        ItemCategory
   subCategory     String?      @map("sub_category") @db.VarChar(60)
   accessoriesItem String?      @map("accessories_item") @db.VarChar(80)
-  /// L_AccessoryVariety, copied from the BOM line with everything else.
+  /// Retired: no longer read or written. Kept so the values entered before
+  /// it was retired stay in the database.
   accessoryType   String?      @map("accessory_type") @db.VarChar(120)
   colorCode       String?      @map("color_code") @db.VarChar(60)
   content         String?      @db.VarChar(80)
@@ -4715,6 +4714,10 @@ model CutPiecesReceipt {
   fabricIssue     FabricIssue? @relation(fields: [fabricIssueId], references: [id], onDelete: Restrict)
   fabricUom       String       @default("Mtrs") @map("fabric_uom") @db.VarChar(20)
   issuedQty       Decimal      @default(0) @map("issued_qty") @db.Decimal(18, 4)
+  /// Pieces the cutting master says were cut from this roll. Where it is
+  /// given, consumedQty is pcsCut x the style's average fabric per piece -
+  /// what the cut should have taken - and is not typed.
+  pcsCut          Decimal?     @map("pcs_cut") @db.Decimal(18, 4)
   consumedQty     Decimal      @default(0) @map("consumed_qty") @db.Decimal(18, 4)
   remainderQty    Decimal      @default(0) @map("remainder_qty") @db.Decimal(18, 4)
   remnantQty      Decimal      @default(0) @map("remnant_qty") @db.Decimal(18, 4)
@@ -4769,6 +4772,8 @@ model CutPiecesReceiptRoll {
   fabricIssue     FabricIssue @relation(fields: [fabricIssueId], references: [id], onDelete: Restrict)
   fabricUom       String      @default("Mtrs") @map("fabric_uom") @db.VarChar(20)
   issuedQty       Decimal     @map("issued_qty") @db.Decimal(18, 4)
+  /// As on the receipt: pieces cut from this roll; consumed derives from it.
+  pcsCut          Decimal?    @map("pcs_cut") @db.Decimal(18, 4)
   consumedQty     Decimal     @default(0) @map("consumed_qty") @db.Decimal(18, 4)
   remainderQty    Decimal     @default(0) @map("remainder_qty") @db.Decimal(18, 4)
   remnantQty      Decimal     @default(0) @map("remnant_qty") @db.Decimal(18, 4)
@@ -4948,15 +4953,15 @@ model CuttingIssue {
   remarks         String?       @db.Text
 
   /// The plan and the plan approval that authorise this cutting issue.
-  planningId     String?       @map("planning_id") @db.Uuid
-  planning       Planning?     @relation(fields: [planningId], references: [id], onDelete: SetNull)
-  planApprovalId String?       @map("plan_approval_id") @db.Uuid
-  planApproval   PlanApproval? @relation(fields: [planApprovalId], references: [id], onDelete: SetNull)
+  planningId        String?                   @map("planning_id") @db.Uuid
+  planning          Planning?                 @relation(fields: [planningId], references: [id], onDelete: SetNull)
+  planApprovalId    String?                   @map("plan_approval_id") @db.Uuid
+  planApproval      PlanApproval?             @relation(fields: [planApprovalId], references: [id], onDelete: SetNull)
   /// The fabric issue whose roll was cut for this challan. When the pieces
   /// were cut from several, this is the first; the rest are
   /// `extraFabricIssues`.
-  fabricIssueId  String?       @map("fabric_issue_id") @db.Uuid
-  fabricIssue    FabricIssue?  @relation(fields: [fabricIssueId], references: [id], onDelete: SetNull)
+  fabricIssueId     String?                   @map("fabric_issue_id") @db.Uuid
+  fabricIssue       FabricIssue?              @relation(fields: [fabricIssueId], references: [id], onDelete: SetNull)
   extraFabricIssues CuttingIssueFabricIssue[]
 
   /// The authorisation, where this challan cuts more than the plan permits.
@@ -5350,6 +5355,10 @@ model ExternalQcEntry {
   agency        Vendor     @relation(fields: [agencyId], references: [id], onDelete: Restrict)
   /// "Inspector" (Manual) - the agency's person at the table.
   inspectorName String?    @map("inspector_name") @db.VarChar(120)
+  /// "Stitching Unit" (Dropdown -> L_StitchingUnit) - the unit whose pieces
+  /// were offered. Required on every new entry; blank on the entries made
+  /// before it existed, which the unit comparison reports as "Not recorded".
+  stitchingUnit String?    @map("stitching_unit") @db.VarChar(80)
 
   /// "Pcs Offered" (Manual) - never more than the order's net ironed qty.
   pcsOffered    Decimal @map("pcs_offered") @db.Decimal(18, 4)
@@ -5399,6 +5408,7 @@ model ExternalQcEntry {
   @@index([orderId, styleId])
   @@index([entryDate])
   @@index([agencyId])
+  @@index([stitchingUnit])
   @@index([deletedAt])
   @@map("external_qc_entries")
 }
@@ -6499,7 +6509,8 @@ model StyleCostSheetLine {
   itemCategory    String  @map("item_category") @db.VarChar(60)
   subCategory     String? @map("sub_category") @db.VarChar(60)
   accessoriesItem String? @map("accessories_item") @db.VarChar(80)
-  /// L_AccessoryVariety - which kind of that accessory ("4-hole horn 18L").
+  /// Retired: no longer read or written. Kept so the values entered before
+  /// it was retired stay in the database.
   accessoryType   String? @map("accessory_type") @db.VarChar(120)
   colorCode       String? @map("color_code") @db.VarChar(60)
   description     String? @db.VarChar(200)

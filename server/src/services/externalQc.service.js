@@ -181,12 +181,13 @@ async function checkers(client) {
 
 /** Every dropdown the screen needs, in one call. */
 export async function context(auth) {
-  const [a, c] = await Promise.all([agencies(prisma), checkers(prisma)]);
+  const [a, c, u] = await Promise.all([agencies(prisma), checkers(prisma), listValues(prisma, 'StitchingUnit')]);
   return {
     today: istIsoDate(),
     canWrite: Boolean(auth?.has?.('EXTERNAL_QC.CREATE')),
     agencies: a,
     checkers: c,
+    units: [...u],
     reasons: QC_REASONS.map((r) => r.key),
     boxes: QC_BOXES.map(({ box, label }) => ({ box, label })),
   };
@@ -197,15 +198,26 @@ export async function orderOptions() {
   const sums = await finishingSums(prisma, {});
   const flows = [...sums.values()].map((s) => ({ ...s, flow: flowOf(s) })).filter((s) => s.flow.ironed.greaterThan(0));
   if (!flows.length) return [];
-  const [orders, styles] = await Promise.all([
+  const [orders, styles, sentFrom] = await Promise.all([
     prisma.buyerOrder.findMany({
       where: { id: { in: [...new Set(flows.map((f) => f.orderId))] }, deletedAt: null },
       select: { id: true, orderNo: true, buyer: { select: { buyerName: true, buyerCode: true } } },
     }),
     prisma.style.findMany({ where: { id: { in: [...new Set(flows.map((f) => f.styleId))] } }, select: { id: true, styleNo: true } }),
+    // The stitching units that sent each order and style to ironing, so the
+    // form can offer them first and fill in the only one.
+    prisma.ironingEntry.groupBy({
+      by: ['orderId', 'styleId', 'fromUnit'],
+      where: { deletedAt: null, source: 'STITCHING_UNIT', fromUnit: { not: null } },
+    }),
   ]);
   const order = new Map(orders.map((o) => [o.id, o]));
   const style = new Map(styles.map((s) => [s.id, s]));
+  const unitsOf = new Map();
+  for (const g of sentFrom) {
+    const k = `${g.orderId}:${g.styleId}`;
+    unitsOf.set(k, [...(unitsOf.get(k) ?? []), g.fromUnit].sort());
+  }
   return flows
     .filter((f) => order.has(f.orderId))
     .map((f) => ({
@@ -219,6 +231,7 @@ export async function orderOptions() {
       pcsIroned: f.flow.ironed.toString(),
       pcsOffered: f.flow.offered.toString(),
       pcsAvailable: f.flow.waitingForQc.toString(),
+      units: unitsOf.get(`${f.orderId}:${f.styleId}`) ?? [],
     }))
     .sort((a, b) => a.orderNo.localeCompare(b.orderNo) || String(a.styleNo).localeCompare(String(b.styleNo)));
 }
@@ -239,11 +252,12 @@ export async function list(query) {
     ...(query.orderId ? { orderId: query.orderId } : {}),
     ...(query.styleId ? { styleId: query.styleId } : {}),
     ...(query.agencyId ? { agencyId: query.agencyId } : {}),
+    ...(query.stitchingUnit ? { stitchingUnit: query.stitchingUnit } : {}),
     ...(query.checkerCode ? { checkers: { some: { checkerCode: String(query.checkerCode).trim().toUpperCase() } } } : {}),
     ...(query.dateFrom || query.dateTo
       ? { entryDate: { ...(query.dateFrom ? { gte: dateOnly(query.dateFrom) } : {}), ...(query.dateTo ? { lte: dateOnly(query.dateTo) } : {}) } }
       : {}),
-    ...searchFilter(search, ['inspectorName', 'remarks', 'order.orderNo', 'style.styleNo', 'agency.vendorName']),
+    ...searchFilter(search, ['inspectorName', 'stitchingUnit', 'remarks', 'order.orderNo', 'style.styleNo', 'agency.vendorName']),
   };
   const [rows, total, sums] = await Promise.all([
     prisma.externalQcEntry.findMany({ where, orderBy: orderBy ?? { entryDate: 'desc' }, skip, take, include: INCLUDE }),
@@ -306,6 +320,19 @@ async function assertAgency(tx, agencyId, { keeping } = {}) {
   if (!v) throw ApiError.badRequest('That agency does not exist', { field: 'agencyId' });
   if (v.category?.toLowerCase() !== AGENCY_CATEGORY.toLowerCase() || v.status !== 'ACTIVE') {
     throw ApiError.badRequest(`${v.vendorName} is not an active External QC agency on the Vendor Master`, { field: 'agencyId' });
+  }
+}
+
+/**
+ * A value of L_StitchingUnit. On an edit the unit the entry already carries
+ * is kept even if the list has since dropped it.
+ */
+async function assertUnit(tx, unit, { keeping } = {}) {
+  if (unit && unit === keeping) return;
+  if (!unit) throw ApiError.badRequest('Choose the stitching unit whose pieces were offered', { field: 'stitchingUnit' });
+  const units = await listValues(tx, 'StitchingUnit');
+  if (!units.has(unit)) {
+    throw ApiError.badRequest(`"${unit}" is not one of the stitching units (L_StitchingUnit)`, { field: 'stitchingUnit' });
   }
 }
 
@@ -380,6 +407,7 @@ export async function create(auth, input) {
     orderId: input.orderId,
     styleId: input.styleId,
     agencyId: input.agencyId,
+    stitchingUnit: input.stitchingUnit?.trim() || null,
     inspectorName: input.inspectorName ?? null,
     ...Object.fromEntries(QTYS.map((q) => [q, D(input[q])])),
     remarks: input.remarks ?? null,
@@ -390,6 +418,7 @@ export async function create(auth, input) {
     await lockFinishingFlow(tx, data.orderId, data.styleId);
     const label = await resolveRefs(tx, data);
     await assertAgency(tx, data.agencyId);
+    await assertUnit(tx, data.stitchingUnit);
     await assertInspection(tx, inspectionLines, data.pcsOffered);
 
     const row = await tx.externalQcEntry.create({
@@ -422,6 +451,9 @@ export async function update(auth, id, input) {
     if (input.agencyId !== undefined) merged.agencyId = input.agencyId;
     assertEntry({ ...merged, checkers: checkerLines });
     await assertAgency(tx, merged.agencyId, { keeping: existing.agencyId });
+    // An entry made before the unit existed may stay blank until it is given.
+    const stitchingUnit = input.stitchingUnit !== undefined ? input.stitchingUnit?.trim() || null : existing.stitchingUnit;
+    if (stitchingUnit || existing.stitchingUnit) await assertUnit(tx, stitchingUnit, { keeping: existing.stitchingUnit });
     // A grid not sent is kept, and is still held to the pieces now offered.
     const inspectionLines = input.inspectionLines !== undefined
       ? normaliseInspection(input.inspectionLines)
@@ -434,6 +466,7 @@ export async function update(auth, id, input) {
         ...(input.entryDate ? { entryDate: checkedDate(input.entryDate) } : {}),
         ...Object.fromEntries(QTYS.map((q) => [q, merged[q]])),
         agencyId: merged.agencyId,
+        stitchingUnit,
         ...(input.inspectorName !== undefined ? { inspectorName: input.inspectorName } : {}),
         ...(input.remarks !== undefined ? { remarks: input.remarks } : {}),
         updatedById: auth.userId,

@@ -366,6 +366,13 @@ movements; `?dryRun=true` reports the differences without writing.
 > asks for a posted fabric issue, but it does not look at what the receipt
 > recorded.
 >
+> **Cutting done before go-live.** Enter it as a pieces-only Cut Pieces
+> Receipt (order, style and pieces, but no rolls). The Fabric Issue Register
+> spreads those pieces across that order and style's fabric issues to cutting,
+> weighted by the fabric each one issued, so Cutting Actual and Avg. Actual
+> fill in. A receipt that names a cutting challan is spread over that
+> challan's issues instead.
+>
 > A Cutting Issue drafted before fabric moved to the receipt, with fabric figures
 > already on it, still posts them through the same ledger legs.
 

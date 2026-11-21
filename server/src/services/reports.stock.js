@@ -97,7 +97,7 @@ const ITEM_SELECT = {
   itemCategory: true,
   subCategory: true,
   accessoriesItem: true,
-  accessoryType: true,
+ 
   colorCode: true,
   uom: true,
   reorderLevel: true,
@@ -132,7 +132,7 @@ async function holdings(q) {
   const [groups, unledgered] = await Promise.all([
     prisma.stockLedger.groupBy({
       by: ['itemId', 'rollId', 'location'],
-      where: { item: { is: scope } },
+      where: { item: { is: scope }, ...(q.location ? { location: q.location } : {}) },
       _sum: { qtyIn: true, qtyOut: true },
     }),
     // Rolls seeded from the workbook with no movement behind them.
@@ -207,6 +207,8 @@ async function holdings(q) {
     }));
 
   for (const r of unledgered) {
+    // A roll with no location on its label sits in the default store.
+    if (q.location && (r.location || DEFAULT_LOCATION) !== q.location) continue;
     const item = r.inventoryItemId ? itemById.get(r.inventoryItemId) ?? null : null;
     if (!item && q.colorCode && r.colorCode !== q.colorCode) continue;
     out.push({
@@ -445,7 +447,7 @@ async function stockBySku(q) {
 //  THE REGISTRY ENTRIES
 // ===========================================================================
 
-const STOCK_FILTERS = ['itemCategory', 'itemId', 'colorCode'];
+const STOCK_FILTERS = ['itemCategory', 'itemId', 'colorCode', 'location'];
 
 export const STOCK_DETAIL_REPORTS = {
   'stock-by-stage': {

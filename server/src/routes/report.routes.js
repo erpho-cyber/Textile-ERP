@@ -32,6 +32,22 @@ const keyParam = z.object({ key: z.string().trim().min(1).max(60) });
 /** The reports this user may run. Filtered by permission in the controller. */
 router.get('/', c.catalogue);
 
+/**
+ * One GRN, opened from a row of the GRN Audit Trail (or the other fabric
+ * reports): what came in on it, and its trail in short. Under the GRN Audit
+ * Trail's own permission.
+ */
+router.get(
+  '/grn-audit-trail/grns/:id',
+  validate({ params: z.object({ id: z.string().uuid() }) }),
+  (req, _res, next) => {
+    req.params.key = 'grn-audit-trail';
+    next();
+  },
+  c.requireReportPermission,
+  c.grnTrail,
+);
+
 router.get(
   '/:key',
   validate({ params: keyParam, query: reportQuery }),
@@ -51,6 +67,14 @@ router.get(
   validate({ params: keyParam, query: reportQuery }),
   c.requireReportPermission,
   c.csv,
+);
+
+/** The same report as an Excel workbook (.xlsx). */
+router.get(
+  '/:key/xlsx',
+  validate({ params: keyParam, query: reportQuery }),
+  c.requireReportPermission,
+  c.xlsx,
 );
 
 export default router;

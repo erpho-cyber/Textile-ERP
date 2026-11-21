@@ -1,5 +1,6 @@
 import { fmtDate, fmtDateTime, fmtPctFromFraction } from '../../utils/format.js';
 import TableWrap from '../../components/TableWrap.jsx';
+import { Figure, Figures } from '../shared/Detail.jsx';
 /**
  * Formatting and labels shared by the Planning screens.
  *
@@ -36,43 +37,35 @@ export const STATE_BADGE = {
  * is the difference between "you cannot plan 5200" and "5200 needs the 2%
  * excess that is still with the Director".
  */
-export function CeilingNote({ allocation }) {
+export function CeilingNote({ allocation, showPlanned = false }) {
   if (!allocation) return null;
 
+  const status = allocation.excessApprovalStatus;
   const requested = Number(allocation.excessRequestedPct);
   const approved = Number(allocation.excessApprovedPct);
+  const excess =
+    status === 'APPROVED'
+      ? `${fmtPctFromFraction(approved)} approved`
+      : status === 'PENDING'
+        ? `${fmtPctFromFraction(requested)} pending`
+        : status === 'REJECTED'
+          ? 'Rejected'
+          : 'None';
 
-  if (allocation.excessApprovalStatus === 'PENDING') {
-    return (
-      <Note kind="warning">
-        This order requests an excess of {fmtPctFromFraction(requested)}, but the Director has not approved it.
-        Until that decision is taken the plan may allot no more than{' '}
-        <strong>{fmtQty(allocation.permittedQty)}</strong> pieces &mdash; the plain order quantity.
-      </Note>
-    );
-  }
-  if (allocation.excessApprovalStatus === 'REJECTED') {
-    return (
-      <Note kind="warning">
-        The excess requested on this order was rejected, so the ceiling is the plain order quantity
-        of <strong>{fmtQty(allocation.permittedQty)}</strong> pieces.
-      </Note>
-    );
-  }
-  if (allocation.excessApprovalStatus === 'APPROVED') {
-    return (
-      <Note kind="info">
-        The Director approved an excess of {fmtPctFromFraction(approved)}, so this order may be planned up to{' '}
-        <strong>{fmtQty(allocation.permittedQty)}</strong> pieces &mdash;{' '}
-        {fmtQty(allocation.excessHeadroomQty)} above the {fmtQty(allocation.orderQty)} ordered.
-      </Note>
-    );
-  }
   return (
-    <Note kind="info">
-      This order asks for no excess, so the plan may allot up to its order quantity of{' '}
-      <strong>{fmtQty(allocation.permittedQty)}</strong> pieces.
-    </Note>
+    <Figures>
+      <Figure label="Order qty" value={fmtQty(allocation.orderQty)} unit="pcs" />
+      <Figure label="Excess" value={excess} tone={status === 'PENDING' ? 'warn' : undefined} />
+      <Figure label="Ceiling" value={fmtQty(allocation.permittedQty)} unit="pcs" />
+      {showPlanned && (
+        <Figure
+          label="Planned"
+          value={fmtQty(allocation.plannedQty)}
+          unit="pcs"
+          tone={allocation.withinPermitted === false ? 'bad' : undefined}
+        />
+      )}
+    </Figures>
   );
 }
 
@@ -147,7 +140,7 @@ export function FabricStockPanel({ stock }) {
         )}
         {elsewhere && Number(elsewhere.availableQty) > 0 && (
           <li>
-            Also in the store in {stock.colorCode}, bought for other orders or in bulk:{' '}
+            {stock.colorCode}, other orders / bulk:{' '}
             <strong>{fmtQty(elsewhere.availableQty)} {uom}</strong> ({elsewhere.rollCount} roll
             {elsewhere.rollCount === 1 ? '' : 's'}).
           </li>
@@ -171,30 +164,25 @@ export function FabricStockPanel({ stock }) {
 export function FabricCoverNote({ cover, stock }) {
   if (!cover) return null;
   const uom = cover.uom ?? '';
-
-  if (cover.covered) {
-    return (
-      <Note kind="info">
-        This plan draws <strong>{fmtQty(cover.neededQty)} {uom}</strong> of fabric, and{' '}
-        {fmtQty(cover.availableQty)} {uom} bought for this style is available to issue.
-      </Note>
-    );
-  }
-
   const inProcess = Number(stock?.forThisStyle?.inProcessQty ?? 0);
   const pending = stock?.onOrder;
   const elsewhere = stock?.elsewhereInColour;
+
   return (
-    <Note kind="warning">
-      This plan draws <strong>{fmtQty(cover.neededQty)} {uom}</strong> of fabric, but only{' '}
-      {fmtQty(cover.availableQty)} {uom} bought for this style is available to issue &mdash;{' '}
-      <strong>short by {fmtQty(cover.shortQty)} {uom}</strong>.
-      {inProcess > 0 && ` ${fmtQty(inProcess)} ${uom} is at a job worker or on the cutting floor.`}
-      {pending?.poCount > 0 && ` ${fmtQty(pending.pendingQty)} ${uom} is still to arrive on open POs.`}
-      {elsewhere && Number(elsewhere.availableQty) > 0
-        && ` ${fmtQty(elsewhere.availableQty)} ${uom} in ${stock.colorCode} is in the store for other orders.`}
-      {' '}The plan can still be saved.
-    </Note>
+    <Figures>
+      <Figure label="Fabric needed" value={fmtQty(cover.neededQty)} unit={uom} />
+      <Figure label="Available" value={fmtQty(cover.availableQty)} unit={uom} />
+      {!cover.covered && <Figure label="Short" value={fmtQty(cover.shortQty)} unit={uom} tone="bad" />}
+      {!cover.covered && inProcess > 0 && (
+        <Figure label="In process" value={fmtQty(inProcess)} unit={uom} />
+      )}
+      {!cover.covered && pending?.poCount > 0 && (
+        <Figure label="On open POs" value={fmtQty(pending.pendingQty)} unit={uom} />
+      )}
+      {!cover.covered && elsewhere && Number(elsewhere.availableQty) > 0 && (
+        <Figure label={`${stock.colorCode}, other orders`} value={fmtQty(elsewhere.availableQty)} unit={uom} />
+      )}
+    </Figures>
   );
 }
 
@@ -205,6 +193,14 @@ function Note({ kind, children }) {
     </div>
   );
 }
+
+/**
+ * Which plans are split by unit. Cutting is done line-wise and stitching on
+ * those lines; iron, packing and dispatch are one place.
+ * Mirrors departmentUsesUnit in planning.service.js, which enforces it.
+ */
+export const departmentUsesUnit = (planDepartment) =>
+  planDepartment === 'CUTTING' || planDepartment === 'STITCHING';
 
 /** Per-unit rollup - the figures Cutting Issue later draws its quantities from. */
 /**

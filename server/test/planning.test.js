@@ -642,11 +642,26 @@ describe('unit allocation', () => {
     assert.match(res.body.error.message, /not one of the Stitching Unit values/i);
   });
 
-  test('cutting, packing and dispatch plans carry no unit', async () => {
+  test('cutting is planned line-wise', async () => {
+    const order = await makeOrder({ orderQty: '3000' });
+    const created = await makePlan(order.id, [
+      line('2026-09-01', '1000', { unit: 'Unit 1 - Anil Kumar' }),
+      line('2026-09-02', '2000', { unit: 'Unit 2 - Mahipal' }),
+    ]);
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+
+    const detail = await call('GET', `/api/plannings/${created.body.data.id}`, {
+      token: adminToken,
+    });
+    assert.equal(detail.body.data.lines[0].unit, 'Unit 1 - Anil Kumar');
+    assert.equal(detail.body.data.unitAllocation.length, 2);
+  });
+
+  test('packing and dispatch plans carry no unit', async () => {
     const order = await makeOrder({ orderQty: '1000' });
     const created = await makePlan(order.id, [
       line('2026-09-01', '1000', { unit: 'Unit 1 - Anil Kumar' }),
-    ]);
+    ], { planDepartment: 'PACKING' });
     assert.equal(created.status, 201, JSON.stringify(created.body));
 
     const detail = await call('GET', `/api/plannings/${created.body.data.id}`, {

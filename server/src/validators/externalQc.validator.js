@@ -37,6 +37,8 @@ export const createExternalQcSchema = z.object({
   orderId: uuid,
   styleId: uuid,
   agencyId: uuid,
+  /** L_StitchingUnit - the unit whose pieces were offered. */
+  stitchingUnit: z.string().trim().min(1, 'Stitching unit is required').max(80),
   inspectorName: optionalText(120),
   pcsOffered: decimal('Pcs offered'),
   pcsApproved: qty('Approved'),
@@ -64,6 +66,7 @@ export const externalQcListQuery = listQuery.extend({
   orderId: uuid.optional(),
   styleId: uuid.optional(),
   agencyId: uuid.optional(),
+  stitchingUnit: optionalText(80),
   checkerCode: optionalText(30),
   dateFrom: isoDate.optional(),
   dateTo: isoDate.optional(),

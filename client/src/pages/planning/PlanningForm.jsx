@@ -21,7 +21,14 @@ import {
   TextArea,
   TextInput,
 } from '../../components/ui.jsx';
-import { CeilingNote, FabricCoverNote, FabricStockPanel, UnitAllocationTable, fmtQty } from './planningShared.jsx';
+import {
+  CeilingNote,
+  FabricCoverNote,
+  FabricStockPanel,
+  UnitAllocationTable,
+  departmentUsesUnit,
+  fmtQty,
+} from './planningShared.jsx';
 import { loadFailed, reportLoadFailure } from '../../services/loadFailures.js';
 import TableWrap from '../../components/TableWrap.jsx';
 import { fmtOrderStyle, todayInput } from '../../utils/format.js';
@@ -109,8 +116,8 @@ const isUntouched = (rows) =>
 function toPayloadLine(l, planDepartment) {
   return {
     lineDate: l.lineDate,
-    // Only a stitching plan is split by unit; see `usesUnit` below.
-    unit: planDepartment === 'STITCHING' ? l.unit || null : null,
+    // Only cutting and stitching plans are split by unit; see `departmentUsesUnit`.
+    unit: departmentUsesUnit(planDepartment) ? l.unit || null : null,
     deliverableSize: l.deliverableSize === '' ? null : String(l.deliverableSize),
     status: l.status || 'PENDING',
     remark: l.remark || null,
@@ -322,9 +329,9 @@ function PlanningFormFields({ plan, onSaved, onCancel, onDiscardDraft }) {
 
   /* Which column the allotment grid shows, and which one is sent. */
   const isCutting = header.planDepartment === 'CUTTING';
-  /* Only stitching is split across units; the other floors are one place.
-     Mirrors departmentUsesUnit in planning.service.js. */
-  const usesUnit = header.planDepartment === 'STITCHING';
+  /* Cutting is done line-wise and stitching on those lines; the other floors
+     are one place. */
+  const usesUnit = departmentUsesUnit(header.planDepartment);
   const completeLines = useMemo(() => lines.filter(isComplete), [lines]);
 
   /*

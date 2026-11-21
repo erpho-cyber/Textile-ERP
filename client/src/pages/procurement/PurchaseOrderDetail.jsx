@@ -26,7 +26,16 @@ import {
   StateBadge,
   WorkflowTrail,
 } from '../../components/workflow.jsx';
-import { Detail, DetailGrid, TraceChain } from '../shared/Detail.jsx';
+import {
+  Detail,
+  DetailGrid,
+  DetailSection,
+  DetailSections,
+  DocTitle,
+  Figure,
+  Figures,
+  TraceChain,
+} from '../shared/Detail.jsx';
 import { fmtDate, fmtMoney, fmtNum } from '../../utils/format.js';
 import PurchaseOrderForm from './PurchaseOrderForm.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
@@ -99,7 +108,12 @@ export default function PurchaseOrderDetail() {
   return (
     <>
       <PageHeader
-        title={`Purchase Order ${po.poId}`}
+        title={
+          <DocTitle no={po.poId}>
+            <StateBadge state={po.workflowState} />
+            <StatusBadge status={po.status} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/purchase-orders')}>
@@ -171,8 +185,7 @@ export default function PurchaseOrderDetail() {
 
       {po.approvalStatus === 'APPROVED' && (
         <Alert kind="success">
-          Approved by {po.approvedByName} on {fmtDate(po.approvedAt)}. Goods may be received
-          against it.
+          Approved by {po.approvedByName} on {fmtDate(po.approvedAt)}.
         </Alert>
       )}
 
@@ -185,9 +198,8 @@ export default function PurchaseOrderDetail() {
       {canApprove && po.approvalStatus === 'PENDING' && !editable.canDecide
         && editable.missingForApproval?.length > 0 && (
         <Alert kind="warning">
-          This purchase order cannot be approved yet: it does not specify{' '}
-          {editable.missingForApproval.map((m) => m.label).join(', ')}. A vendor cannot act on
-          a purchase order that does not say these things.
+          Cannot be approved yet. Missing:{' '}
+          {editable.missingForApproval.map((m) => m.label).join(', ')}.
         </Alert>
       )}
 
@@ -199,9 +211,9 @@ export default function PurchaseOrderDetail() {
         complete={traceability.complete}
         incompleteNote={
           !traceability.order
-            ? 'This PO names no buyer order, so it cannot be traced back to one.'
+            ? 'No buyer order on this PO.'
             : !traceability.quotation
-              ? 'This PO was raised without a quotation. That is permitted, but the rate was not competitively authorised.'
+              ? 'Raised without a quotation.'
               : null
         }
         links={[
@@ -229,58 +241,55 @@ export default function PurchaseOrderDetail() {
         ].filter(Boolean)}
       />
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="stat">
-          <div className="label">Workflow</div>
-          <div className="value" style={{ fontSize: 18 }}>
-            <StateBadge state={po.workflowState} size="lg" />
-          </div>
-          <div className="sub">
-            <StatusBadge status={po.status} />
-          </div>
-        </div>
-      </div>
+      <Figures>
+        <Figure label="Ordered" value={fmtNum(po.orderQty)} unit={po.uom} />
+        <Figure label="Received" value={fmtNum(po.receivedQty)} unit={po.uom} />
+        <Figure
+          label="Balance"
+          value={fmtNum(Math.max(0, Number(po.orderQty ?? 0) - Number(po.receivedQty ?? 0)))}
+          unit={po.uom}
+        />
+        <Figure label="Rate" value={fmtNum(po.rate, { decimals: 4 })} />
+        <Figure label="Amount" value={fmtMoney(po.amount)} />
+      </Figures>
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-body">
-          <DetailGrid>
-            <Detail label="PO ID" value={po.poId} mono />
-            <Detail label="Date" value={fmtDate(po.poDate)} />
-            <Detail label="Order mode" value={po.orderMode.replace(/_/g, ' ').toLowerCase()} />
-            <Detail label="Container No" value={po.containerNo} mono />
-            <Detail label="Vendor" value={`${po.vendor?.vendorName} (${po.vendor?.vendorCode})`} />
-            <Detail label="Address" value={po.address} className="span-2" />
-            <Detail label="GST No" value={po.vendor?.gstNo} />
-            <Detail label="Excess Allowed" value={`${po.excessAllowedPct}%`} />
-            {/*
-              C1: what this PO was actually judged against, as stored on the
-              row. Shown rather than recomputed, because the BOM behind it is
-              free to have moved since - and the point of persisting it is that
-              the ceiling applied here does not move with it.
-            */}
-            {po.computedRequirementQty != null && (
-              <Detail
-                label="Style requirement (frozen at creation)"
-                value={`${po.computedRequirementQty} ${po.uom}`}
-              />
-            )}
-            {po.requirementBasis && (
-              <Detail label="How that was arrived at" value={po.requirementBasis} className="span-2" />
-            )}
-            {po.bulkVarianceQty != null && (
-              <Detail
-                label="Variance vs reference style"
-                value={`${po.bulkVarianceQty} ${po.uom}, recorded but not enforced (bulk order)`}
-                className="span-2"
-              />
-            )}
-            {po.remarks && <Detail label="Remarks" value={po.remarks} className="span-2" />}
-            {po.rejectionReason && (
-              <Detail label="Rejection Reason" value={po.rejectionReason} className="span-2" />
-            )}
-          </DetailGrid>
-        </div>
-      </div>
+      <DetailSections>
+        <DetailSection title="Order">
+          <Detail label="Date" value={fmtDate(po.poDate)} />
+          <Detail label="Order mode" value={po.orderMode.replace(/_/g, ' ').toLowerCase()} />
+          <Detail label="Container No" value={po.containerNo} mono />
+          <Detail label="Excess allowed" value={`${po.excessAllowedPct}%`} />
+          {/*
+            C1: what this PO was actually judged against, as stored on the
+            row. Shown rather than recomputed, because the BOM behind it is
+            free to have moved since - and the point of persisting it is that
+            the ceiling applied here does not move with it.
+          */}
+          {po.computedRequirementQty != null && (
+            <Detail
+              label="Style requirement"
+              value={`${fmtNum(po.computedRequirementQty)} ${po.uom}`}
+              sub={po.requirementBasis}
+            />
+          )}
+          {po.bulkVarianceQty != null && (
+            <Detail
+              label="Variance vs reference style"
+              value={`${fmtNum(po.bulkVarianceQty)} ${po.uom}`}
+              sub="not enforced (bulk order)"
+            />
+          )}
+          {po.remarks && <Detail label="Remarks" value={po.remarks} className="span-2" />}
+          {po.rejectionReason && (
+            <Detail label="Rejection reason" value={po.rejectionReason} className="span-2" />
+          )}
+        </DetailSection>
+        <DetailSection title="Vendor">
+          <Detail label="Vendor" value={po.vendor?.vendorName} sub={po.vendor?.vendorCode} />
+          <Detail label="GST No" value={po.vendor?.gstNo} mono />
+          <Detail label="Address" value={po.address} className="span-2" />
+        </DetailSection>
+      </DetailSections>
 
       {/* --- What was bought ----------------------------------------------- */}
       <MaterialSpec po={po} />
@@ -505,7 +514,7 @@ function DecisionDialog({ po, mode, onCancel, onDone }) {
         )}
         {!po.traceability.quotation && mode === 'approve' && (
           <Alert kind="warning">
-            No quotation is attached. This rate was not competitively authorised.
+            No quotation attached.
           </Alert>
         )}
 
@@ -544,7 +553,6 @@ function MaterialSpec({ po }) {
     ['Item', po.item],
     ['Sub Category', po.subCategory],
     ['Accessories Item', po.accessoriesItem],
-    ['Variety', po.accessoryType],
     ['Size', po.size],
     ['Color', po.colorCode],
     ['Content', po.content],
@@ -558,9 +566,6 @@ function MaterialSpec({ po }) {
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header">
         <span>Material</span>
-        <span className="faint" style={{ fontWeight: 400, fontSize: 12 }}>
-          as it will be received and stocked
-        </span>
       </div>
       <div className="card-body">
         <DetailGrid>

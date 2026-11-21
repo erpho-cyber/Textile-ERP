@@ -1500,7 +1500,6 @@ async function seedCostSheets(ctx) {
         itemCategory: b.itemCategory,
         subCategory: b.subCategory,
         accessoriesItem: b.accessoriesItem,
-        accessoryType: b.accessoryType,
         colorCode: b.colorCode,
         description: b.description,
         uom: b.uom,

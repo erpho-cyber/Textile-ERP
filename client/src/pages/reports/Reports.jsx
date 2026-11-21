@@ -25,14 +25,16 @@
  * API checks the same permission again on every run.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import {
   buyers as buyersApi,
+  externalQc as externalQcApi,
   inventory as inventoryApi,
   orders as ordersApi,
   reports as reportsApi,
+  styles as stylesApi,
   vendors as vendorsApi,
 } from '../../services/erp.js';
 import {
@@ -46,15 +48,29 @@ import {
   Spinner,
   TextInput,
 } from '../../components/ui.jsx';
-import { fmtBuyer, fmtDate, fmtDateTime, fmtEnum, fmtOrder, fmtVendor, toDateInput } from '../../utils/format.js';
+import {
+  fmtBuyer,
+  fmtDate,
+  fmtEnum,
+  fmtMoney,
+  fmtNum,
+  fmtOrder,
+  fmtVendor,
+  lastDaysRange,
+} from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
 import ReportTable from '../../components/ReportTable.jsx';
+import DateRangeFilter from '../../components/DateRangeFilter.jsx';
+import RankedBars from '../../components/RankedBars.jsx';
+import ReportDownloads from '../../components/ReportDownloads.jsx';
+import GrnTrailModal from './GrnTrailModal.jsx';
 
 /** Which control to render for each filter a report declares. */
 const FILTER_LABEL = {
   buyerId: 'Buyer',
   vendorId: 'Vendor',
   orderId: 'Order',
+  styleId: 'Style',
   itemId: 'Item',
   location: 'Location',
   firmName: 'Unit',
@@ -70,6 +86,17 @@ const FILTER_LABEL = {
   // Vendor performance.
   process: 'Process',
   qcStage: 'QC stage',
+  // External QC - inspection defects.
+  severity: 'Severity',
+  // The inventory reports.
+  movementType: 'Movement',
+  packStatus: 'Status',
+  shipStatus: 'Shipment status',
+  fabricStage: 'Stage',
+  trackStatus: 'Status',
+  mapStatus: 'Status',
+  grnNo: 'GRN number',
+  containerNo: 'Container',
   dateFrom: 'From',
   dateTo: 'To',
 };
@@ -89,6 +116,27 @@ const ENUM_OPTIONS = {
   ],
   process: ['DYEING', 'PRINTING', 'WASHING', 'FINISHING'],
   qcStage: ['FABRIC_SCRUTINY', 'CUT_PIECES', 'INLINE_QC', 'EXTERNAL_QC', 'REJECTED'],
+  severity: ['CRITICAL', 'MAJOR', 'MINOR'],
+  // The inventory reports - server/src/domain/fabricStage.js and the validator.
+  movementType: ['INWARD', 'OUTWARD'],
+  packStatus: ['PACKED', 'AWAITING_DISPATCH', 'DISPATCHED', 'DELIVERED'],
+  shipStatus: ['AWAITING_DISPATCH', 'IN_TRANSIT', 'OVERDUE', 'DELIVERED', 'DELIVERED_LATE'],
+  fabricStage: [
+    { value: 'INWARD', label: 'Inward' },
+    { value: 'DYEING', label: 'Dyeing' },
+    { value: 'PRINTING', label: 'Printing' },
+    { value: 'JOB_WORK', label: 'Other job work' },
+    { value: 'PROCESSED', label: 'Dyed / printed, in store' },
+    { value: 'ON_HOLD', label: 'On hold' },
+    { value: 'CUTTING', label: 'Cutting' },
+    { value: 'STITCHING', label: 'Stitching' },
+    { value: 'IRONING', label: 'Ironing' },
+    { value: 'QC', label: 'QC' },
+    { value: 'PACKING', label: 'Packing' },
+    { value: 'DISPATCHED', label: 'Dispatched' },
+  ],
+  trackStatus: ['ON_TRACK', 'DELAYED', 'ON_HOLD', 'COMPLETED'],
+  mapStatus: ['UNALLOCATED', 'PARTIALLY_ALLOCATED', 'ALLOCATED', 'LOADED', 'DISPATCHED'],
 };
 
 /**
@@ -97,6 +145,23 @@ const ENUM_OPTIONS = {
  */
 export function loadFabricItems() {
   return inventoryApi.itemOptions({ rollTrackedOnly: 'true' }).catch(() => []);
+}
+
+/**
+ * The styles for the Style filter. The Style Master when this role may read
+ * it; otherwise the styles External QC can see - the External QC desk has no
+ * STYLE.VIEW, and every style it has inspected was ironed first, so that list
+ * holds every style its reports can show.
+ */
+function loadStyleOptions() {
+  return stylesApi
+    .options()
+    .catch(() =>
+      externalQcApi.orders().then((rows) =>
+        [...new Map(rows.map((r) => [r.styleId, { id: r.styleId, styleNo: r.styleNo ?? '-' }])).values()]
+          .sort((a, b) => a.styleNo.localeCompare(b.styleNo)),
+      ),
+    );
 }
 
 /** Which List Master a filter reads from, where it is a business dropdown. */
@@ -226,56 +291,6 @@ function writeFavourites(keys) {
   }
 }
 
-/**
- * Date-range presets, as in Zoho: the reader picks a period by name and the
- * From / To filters are filled in. "Custom" leaves the two dates to them.
- * These are inputs to the report, not figures in it - the server still does
- * all of the arithmetic on what comes back.
- */
-const iso = (d) => toDateInput(d);
-function presetRange(key) {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const day = now.getDay() || 7; // Monday-first week
-  switch (key) {
-    case 'today':
-      return [iso(now), iso(now)];
-    case 'week': {
-      const start = new Date(now);
-      start.setDate(now.getDate() - day + 1);
-      return [iso(start), iso(now)];
-    }
-    case 'month':
-      return [iso(new Date(y, m, 1)), iso(now)];
-    case 'lastMonth':
-      return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
-    case 'quarter': {
-      // The Indian financial quarter: Apr-Jun, Jul-Sep, Oct-Dec, Jan-Mar.
-      const q = Math.floor(((m + 9) % 12) / 3);
-      const startMonth = (q * 3 + 3) % 12;
-      const startYear = startMonth > m ? y - 1 : y;
-      return [iso(new Date(startYear, startMonth, 1)), iso(now)];
-    }
-    case 'fy': {
-      const startYear = m >= 3 ? y : y - 1;
-      return [iso(new Date(startYear, 3, 1)), iso(now)];
-    }
-    default:
-      return null;
-  }
-}
-const PRESETS = [
-  { value: 'all', label: 'All dates' },
-  { value: 'today', label: 'Today' },
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'This month' },
-  { value: 'lastMonth', label: 'Last month' },
-  { value: 'quarter', label: 'This quarter' },
-  { value: 'fy', label: 'This financial year' },
-  { value: 'custom', label: 'Custom' },
-];
-
 export default function Reports() {
   const [params, setParams] = useSearchParams();
   const selected = params.get('report') ?? '';
@@ -309,6 +324,14 @@ export default function Reports() {
     [catalogue, selected],
   );
 
+  // Only once a report that filters by style is opened - most never do.
+  const [styleOptions, setStyleOptions] = useState(null);
+  const needsStyles = Boolean(descriptor?.filters.includes('styleId'));
+  useEffect(() => {
+    if (!needsStyles || styleOptions) return;
+    loadStyleOptions().then(setStyleOptions).catch(loadFailed(setStyleOptions, 'styles'));
+  }, [needsStyles, styleOptions]);
+
   if (!catalogue && !error) {
     return (
       <div className="loading-row">
@@ -318,19 +341,28 @@ export default function Reports() {
   }
 
   if (descriptor) {
+    // A filter the report takes may arrive in the URL - a GRN clicked on one
+    // report opens the GRN Audit Trail with `?grnNo=` already set.
+    const initialFilters = Object.fromEntries(
+      descriptor.filters.filter((f) => params.get(f)).map((f) => [f, params.get(f)]),
+    );
     return (
       <ReportView
-        key={descriptor.key}
+        key={`${descriptor.key}|${JSON.stringify(initialFilters)}`}
         descriptor={descriptor}
-        onBack={() => setParams(params.get('category') ? { category: params.get('category') } : {})}
-        options={{ buyerOptions, vendorOptions, orderOptions, itemOptions }}
+        initialFilters={initialFilters}
+        onBack={() => setParams({})}
+        onCategory={() => setParams({ category: descriptor.category })}
+        options={{ buyerOptions, vendorOptions, orderOptions, itemOptions, styleOptions: styleOptions ?? [] }}
       />
     );
   }
 
   return (
     <ReportsCenter
-      catalogue={catalogue ?? []}
+      // Reports that only drive a screen of their own (Stock Details,
+      // Inventory Analysis ...) are not listed here - see UNLISTED on the server.
+      catalogue={(catalogue ?? []).filter((r) => r.listed !== false)}
       error={error}
       category={params.get('category') ?? 'ALL'}
       onCategory={(c) => setParams(c === 'ALL' ? {} : { category: c })}
@@ -491,18 +523,20 @@ function ReportsCenter({ catalogue, error, category, onCategory, onOpen }) {
 //  ONE REPORT - toolbar, customise panel, and the report as a page
 // ===========================================================================
 
-function ReportView({ descriptor, onBack, options }) {
+function ReportView({ descriptor, onBack, onCategory, options, initialFilters = {} }) {
   const hasDates = descriptor.filters.includes('dateFrom') || descriptor.filters.includes('dateTo');
   const otherFilters = descriptor.filters.filter((f) => f !== 'dateFrom' && f !== 'dateTo');
 
-  const [preset, setPreset] = useState('all');
-  const [filters, setFilters] = useState({});
-  const [customising, setCustomising] = useState(false);
+  // A heavy report opened with no filters starts on its last few days.
+  const [filters, setFilters] = useState(() =>
+    descriptor.defaultDays && Object.keys(initialFilters).length === 0
+      ? lastDaysRange(descriptor.defaultDays)
+      : initialFilters,
+  );
+  const setFilter = (name, value) => setFilters((prev) => ({ ...prev, [name]: value }));
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  // The CSV is fetched with the token rather than linked to; see erp.downloadCsv.
-  const [downloading, setDownloading] = useState(false);
 
   /**
    * Which page of the report is on screen.
@@ -512,14 +546,17 @@ function ReportView({ descriptor, onBack, options }) {
    * this page are sent. See `run()` in report.service.js.
    */
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize, setPageSize] = useState(20);
 
-  function choosePreset(value) {
-    setPreset(value);
-    if (value === 'custom') return;
-    const range = presetRange(value);
-    setFilters((f) => ({ ...f, dateFrom: range?.[0] ?? '', dateTo: range?.[1] ?? '' }));
-  }
+  /** The GRN opened from a row (fabric reports), by GRN header id. */
+  const [drill, setDrill] = useState(null);
+  // Arriving with one GRN number (`?grnNo=`) opens that GRN straight away.
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (autoOpened.current || !initialFilters.grnNo || !report) return;
+    autoOpened.current = true;
+    if (report.rows.length === 1 && report.rows[0].drill) setDrill(report.rows[0].drill);
+  }, [report, initialFilters.grnNo]);
 
   const cleanFilters = useMemo(
     () =>
@@ -531,11 +568,19 @@ function ReportView({ descriptor, onBack, options }) {
     [descriptor, filters],
   );
 
+  // The server keeps a finished report for a minute. Paging reuses it; opening
+  // the report or changing a filter asks for a fresh run.
+  const lastRun = useRef(null);
   const runReport = useCallback(async () => {
     setLoading(true);
     setError('');
+    const runKey = JSON.stringify(cleanFilters);
+    const fresh = lastRun.current !== runKey;
+    lastRun.current = runKey;
     try {
-      setReport(await reportsApi.run(descriptor.key, { ...cleanFilters, page, pageSize }));
+      setReport(
+        await reportsApi.run(descriptor.key, { ...cleanFilters, page, pageSize, ...(fresh ? { fresh: '1' } : {}) }),
+      );
     } catch (e) {
       setError(e.message);
       setReport(null);
@@ -544,9 +589,13 @@ function ReportView({ descriptor, onBack, options }) {
     }
   }, [descriptor.key, cleanFilters, page, pageSize]);
 
-  // Re-run when the filters change, after a short pause for typing.
+  // Re-run when the filters change, after a short pause for typing. The first
+  // run on opening the report goes straight away - there is nothing to wait for.
+  const firstRun = useRef(true);
   useEffect(() => {
-    const id = setTimeout(runReport, 250);
+    const delay = firstRun.current ? 0 : 250;
+    firstRun.current = false;
+    const id = setTimeout(runReport, delay);
     return () => clearTimeout(id);
   }, [runReport]);
 
@@ -558,7 +607,7 @@ function ReportView({ descriptor, onBack, options }) {
     setPage(1);
   }, [filterKey, pageSize]);
 
-  const activeOther = otherFilters.filter((f) => cleanFilters[f] !== undefined).length;
+  const activeCount = Object.keys(cleanFilters).length;
   const period =
     cleanFilters.dateFrom || cleanFilters.dateTo
       ? `From ${cleanFilters.dateFrom ? fmtDate(cleanFilters.dateFrom) : 'the start'} to ${cleanFilters.dateTo ? fmtDate(cleanFilters.dateTo) : 'today'}`
@@ -566,101 +615,49 @@ function ReportView({ descriptor, onBack, options }) {
 
   return (
     <div className="rv">
-      <div className="rv-crumbs">
-        <button type="button" className="link-button" onClick={onBack}>
-          Reports Center
-        </button>
-        <span aria-hidden="true">›</span>
-        <span>{categoryLabel(descriptor.category)}</span>
-      </div>
-
       <div className="rv-toolbar">
-        <h1 className="rv-title">{descriptor.title}</h1>
-        <div className="rv-actions">
-          {hasDates && (
-            <label className="rv-period">
-              <span className="sr-only">Report period</span>
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                <rect x="3.5" y="5" width="17" height="15" rx="1.8" />
-                <line x1="3.5" y1="9.5" x2="20.5" y2="9.5" />
-                <line x1="8" y1="3" x2="8" y2="6.5" />
-                <line x1="16" y1="3" x2="16" y2="6.5" />
-              </svg>
-              <select value={preset} onChange={(e) => choosePreset(e.target.value)}>
-                {PRESETS.map((p) => (
-                  <option key={p.value} value={p.value}>{p.label}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {otherFilters.length > 0 && (
-            <button
-              type="button"
-              className={`btn${customising ? ' btn-primary' : ''}`}
-              onClick={() => setCustomising((v) => !v)}
-              aria-expanded={customising}
-            >
-              Customize report{activeOther > 0 ? ` (${activeOther})` : ''}
+        <div className="rv-heading">
+          <nav className="rv-crumbs" aria-label="Breadcrumb">
+            <button type="button" className="rv-crumb" onClick={onBack}>
+              <Icon name="back" />
+              Reports Center
             </button>
-          )}
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setDownloading(true);
-              reportsApi
-                .downloadCsv(descriptor.key, cleanFilters)
-                .catch((e) => setError(e.message))
-                .finally(() => setDownloading(false));
-            }}
-            disabled={downloading}
-          >
-            {downloading ? 'Preparing…' : 'Export CSV'}
-          </button>
-          <button type="button" className="btn" onClick={() => window.print()}>
-            Print
-          </button>
+            <span className="rv-crumb-sep" aria-hidden="true">/</span>
+            <button type="button" className="rv-crumb" onClick={onCategory}>
+              {categoryLabel(descriptor.category)}
+            </button>
+          </nav>
+          <h1 className="rv-title">{descriptor.title}</h1>
+        </div>
+        <div className="rv-actions">
+          <ReportDownloads reportKey={descriptor.key} filters={cleanFilters} onError={setError} print />
         </div>
       </div>
 
-      {(customising || (hasDates && preset === 'custom')) && (
-        <div className="rv-customise">
-          {/* `.filter-row`, not `.toolbar`: see styles.css. These filters are
-              never hidden on a phone either, because a report's filters ARE the
-              report and there is no search box here to fall back to. */}
-          <div className="filter-row">
-            {hasDates && preset === 'custom' &&
-              ['dateFrom', 'dateTo']
-                .filter((f) => descriptor.filters.includes(f))
-                .map((f) => (
-                  <ReportFilter
-                    key={f}
-                    name={f}
-                    value={filters[f] ?? ''}
-                    onChange={(v) => setFilters((prev) => ({ ...prev, [f]: v }))}
-                    {...options}
-                  />
-                ))}
-            {customising &&
-              otherFilters.map((f) => (
-                <ReportFilter
-                  key={f}
-                  name={f}
-                  value={filters[f] ?? ''}
-                  onChange={(v) => setFilters((prev) => ({ ...prev, [f]: v }))}
-                  {...options}
-                />
-              ))}
-          </div>
-          {customising && activeOther > 0 && (
-            <button
-              type="button"
-              className="link-button"
-              onClick={() =>
-                setFilters((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k === 'dateFrom' || k === 'dateTo')))
-              }
-            >
-              Clear filters
+      {/* The filters ARE the report, so they are always on show - the date
+          range first, in the control every dated register uses, then the
+          report's own. Never folded away on a phone either. */}
+      {(hasDates || otherFilters.length > 0) && (
+        <div className="filter-row rv-filters">
+          {hasDates && (
+            <DateRangeFilter
+              filters={filters}
+              setFilter={setFilter}
+              label={descriptor.dateLabel || 'Date'}
+            />
+          )}
+          {otherFilters.map((f) => (
+            <ReportFilter
+              key={f}
+              name={f}
+              value={filters[f] ?? ''}
+              onChange={(v) => setFilter(f, v)}
+              {...options}
+            />
+          ))}
+          {activeCount > 0 && (
+            <button type="button" className="link-button rv-clear" onClick={() => setFilters({})}>
+              Clear filters ({activeCount})
             </button>
           )}
         </div>
@@ -669,6 +666,7 @@ function ReportView({ descriptor, onBack, options }) {
       {error && <Alert kind="error">{error}</Alert>}
 
       <article className="rv-sheet">
+        {/* Printed only - on screen the toolbar and the filter bar say this. */}
         <header className="rv-sheet-head">
           <div className="rv-sheet-title">{descriptor.title}</div>
           <div className="rv-sheet-period">{period}</div>
@@ -690,7 +688,20 @@ function ReportView({ descriptor, onBack, options }) {
               </Alert>
             )}
 
-            <ReportTable report={report} />
+            {descriptor.tiles?.length > 0 && report.totals && (
+              <ReportTiles tiles={descriptor.tiles} totals={report.totals} />
+            )}
+
+            {/* The charts cover the whole report; the table below is one page. */}
+            {report.charts?.length > 0 && (
+              <div className="rb-grid">
+                {report.charts.map((c) => (
+                  <RankedBars key={c.key} chart={c} />
+                ))}
+              </div>
+            )}
+
+            <ReportTable report={report} onDrill={(row) => setDrill(row.drill)} />
 
             {report.meta && (
               <Pagination
@@ -702,16 +713,63 @@ function ReportView({ descriptor, onBack, options }) {
               />
             )}
 
-            <p className="rv-foot">
-              {/* rowCount is the whole report, which is what the CSV export
-                  describes too - not the page. */}
-              {report.rowCount} row(s), the CSV covers all of them, generated{' '}
-              {fmtDateTime(report.generatedAt)}
-            </p>
           </div>
         )}
       </article>
+
+      {drill && <GrnTrailModal id={drill} onClose={() => setDrill(null)} />}
     </div>
+  );
+}
+
+/** The toolbar's glyphs - stroke icons in the sidebar's style. */
+const ICONS = {
+  back: <polyline points="15 6 9 12 15 18" />,
+};
+
+function Icon({ name, className }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="15"
+      height="15"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+/**
+ * The headline figures a report declares (`descriptor.tiles`), read from the
+ * totals it sent - which cover the whole report, not the page on screen. An
+ * `alert` tile turns red when it is not zero.
+ */
+function ReportTiles({ tiles, totals }) {
+  const shown = tiles.filter((t) => totals[t.key] !== undefined && totals[t.key] !== null);
+  if (shown.length === 0) return null;
+  return (
+    <dl className="rv-kpis">
+      {shown.map((t) => {
+        const v = totals[t.key];
+        const text = t.format === 'money' ? `₹ ${fmtMoney(v)}` : t.format === 'text' ? String(v) : fmtNum(v);
+        // `alert` is 'bad' (red) or 'warn' (amber), and only colours a figure
+        // that is not zero - "0 overdue" is good news, not an alarm.
+        const tone = t.alert && Number(v) > 0 ? (t.alert === 'warn' ? 'warn' : 'bad') : null;
+        return (
+          <div key={t.key} className={`rv-kpi${tone ? ` is-${tone}` : ''}`}>
+            <dt>{t.label}</dt>
+            <dd>{text}</dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 
@@ -729,9 +787,25 @@ export function ReportFilter({
   vendorOptions,
   orderOptions,
   itemOptions = [],
+  styleOptions = [],
 }) {
   const label = FILTER_LABEL[name] ?? fmtEnum(name);
   const id = `rf-${name}`;
+
+  if (name === 'styleId') {
+    return (
+      <Field label={label} htmlFor={id}>
+        <RecordSelect
+          id={id}
+          options={styleOptions}
+          getLabel={(o) => o.styleNo}
+          placeholder="All styles"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </Field>
+    );
+  }
 
   if (name === 'itemId') {
     return (
@@ -799,7 +873,7 @@ export function ReportFilter({
       <Field label={label} htmlFor={id}>
         <EnumSelect
           id={id}
-          options={ENUM_OPTIONS[name].map((v) => ({ value: v, label: fmtEnum(v) }))}
+          options={ENUM_OPTIONS[name].map((v) => (typeof v === 'string' ? { value: v, label: fmtEnum(v) } : v))}
           placeholder="All"
           value={value}
           onChange={(e) => onChange(e.target.value)}

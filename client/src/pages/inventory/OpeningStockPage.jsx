@@ -34,7 +34,6 @@ import {
   Spinner,
   TextArea,
   TextInput,
-  VarietySelect,
 } from '../../components/ui.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import { fmtNum } from '../../utils/format.js';
@@ -58,7 +57,7 @@ const key = () => `r${++seq}`;
 const blank = (mode) =>
   mode === ACCESSORIES
     ? {
-        key: key(), accessoriesItem: '', accessoryType: '', color: '', qty: '', uom: '',
+        key: key(), accessoriesItem: '', color: '', qty: '', uom: '',
         rate: '', location: 'MAIN STORE',
       }
     : {
@@ -80,9 +79,9 @@ const toNum = (c) => String(c).replace(/,/g, '');
  * FABRIC expects the office's three columns in order: type, colour, quantity.
  *
  * ACCESSORIES cannot assume a fixed position, because some sheets carry a
- * variety column between the item and the quantity and some do not. So the
- * quantity is the first numeric cell after the item, anything between the two
- * is the variety, and whatever follows is taken as the unit. A sheet with no
+ * description column between the item and the quantity and some do not. So
+ * the quantity is the first numeric cell after the item, anything between the
+ * two is ignored, and whatever follows is taken as the unit. A sheet with no
  * unit column leaves it to the default chosen above the paste box - a trim
  * sheet is almost always all in one unit, and UOM is part of the item's
  * identity, so it is asked for rather than guessed per row.
@@ -102,7 +101,6 @@ function parsePaste(text, mode, defaultUom) {
         return {
           ...blank(ACCESSORIES),
           accessoriesItem: cells[0],
-          accessoryType: cells.slice(1, qtyAt).filter(Boolean).join(' '),
           qty: toNum(cells[qtyAt]),
           uom: cells[qtyAt + 1] || defaultUom || '',
         };
@@ -154,7 +152,6 @@ export default function OpeningStockPage() {
         ? {
             itemCategory: 'Accessories',
             accessoriesItem: r.accessoriesItem,
-            accessoryType: r.accessoryType || undefined,
             colorCode: r.color || undefined,
             qty: String(r.qty),
             uom: r.uom || undefined,
@@ -217,8 +214,7 @@ export default function OpeningStockPage() {
       <>
         <PageHeader title="Opening stock" />
         <Alert kind="error">
-          Loading opening stock needs FABRIC_ROLL.CREATE - it puts stock on hand, and for cloth it
-          creates the rolls that hold it.
+          You do not have permission to load opening stock.
         </Alert>
       </>
     );
@@ -271,12 +267,6 @@ export default function OpeningStockPage() {
     <>
       <PageHeader title="Opening stock" />
 
-      <Alert kind="info">
-        Stock that was already here when this system started. Everything bought since comes in on a
-        GRN against a purchase order. <strong>This is for what has no order behind it</strong>, and
-        it can be posted only once per stock item.
-      </Alert>
-
       {error && <Alert kind="error">{error}</Alert>}
 
       {/* Cloth and trim are identified by different columns - see the note on
@@ -319,10 +309,10 @@ export default function OpeningStockPage() {
             </Field>
           )}
           <Field
-            label={isTrim ? 'Item, variety, quantity, unit' : 'Fabric type, color, quantity'}
+            label={isTrim ? 'Item, quantity, unit' : 'Fabric type, color, quantity'}
             hint={
               isTrim
-                ? 'Copy the columns straight out of Excel. The quantity is the first number after the item; anything between is the variety. A header row is ignored.'
+                ? 'Copy the columns straight out of Excel. The quantity is the first number after the item. A header row is ignored.'
                 : 'Copy the three columns straight out of Excel. A header row is ignored.'
             }
           >
@@ -376,7 +366,6 @@ export default function OpeningStockPage() {
               <tr>
                 <th>#</th>
                 {isTrim ? <th>Item</th> : <th>Fabric type</th>}
-                {isTrim && <th>Variety</th>}
                 <th>Color</th>
                 <th className="num">Qty</th>
                 {isTrim && <th>UOM</th>}
@@ -410,22 +399,6 @@ export default function OpeningStockPage() {
                       <td style={{ minWidth: 120 }}>
                         <TextInput aria-label="Fabric type" value={r.fabricType}
                           placeholder="10OZ" onChange={(e) => change(r.key, { fabricType: e.target.value })} />
-                      </td>
-                    )}
-                    {/* The SAME picker the Style BOM and the purchase order use,
-                        so a variety chosen here lands on the one stock item a
-                        later PO for it resolves to - see VarietySelect. A value
-                        that arrived by paste is kept visible either way. */}
-                    {isTrim && (
-                      <td style={{ minWidth: 170 }}>
-                        <VarietySelect
-                          accessoriesItem={r.accessoriesItem}
-                          aria-label="Variety"
-                          placeholder={r.accessoriesItem ? 'Select variety…' : 'Choose the item first'}
-                          value={r.accessoryType}
-                          currentValue={r.accessoryType}
-                          onChange={(e) => change(r.key, { accessoryType: e.target.value })}
-                        />
                       </td>
                     )}
                     <td style={{ minWidth: 160 }}>

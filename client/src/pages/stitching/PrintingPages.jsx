@@ -32,7 +32,7 @@ import {
   ViewTabs,
   ClearFilters,
 } from '../../components/ui.jsx';
-import { Detail, DetailGrid } from '../shared/Detail.jsx';
+import { Detail, DetailGrid, DocTitle, Figure, Figures } from '../shared/Detail.jsx';
 import { fmtDate, fmtNum, fmtVendor, toDateInput, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
@@ -85,10 +85,6 @@ export function PrintingList() {
         <DateRangeFilter filters={list.filters} setFilter={list.setFilter} />
         <ClearFilters list={list} />
       </div>
-
-      <p className="hint" style={{ marginTop: 0 }}>
-        Optional. Use this only when a style is printed after it is stitched.
-      </p>
 
       {list.error && <Alert kind="error">{list.error.message ?? String(list.error)}</Alert>}
       {list.loading ? (
@@ -187,7 +183,11 @@ export function PrintingDetail() {
   return (
     <>
       <PageHeader
-        title={`Printing after stitching ${row.printingNo}`}
+        title={
+          <DocTitle no={row.printingNo}>
+            <StatusBadge status={row.status} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/stitching/printing')}>Back to list</button>
@@ -202,21 +202,23 @@ export function PrintingDetail() {
       />
       {banner && <Alert kind={banner.kind} onDismiss={() => setBanner(null)}>{banner.text}</Alert>}
 
+      <Figures>
+        <Figure label="Pcs sent" value={n0(row.qty)} />
+        <Figure label="Received back" value={n0(row.qtyReceived)} />
+        <Figure label="Still out" value={n0(row.qtyOut)} tone={Number(row.qtyOut) > 0 ? 'warn' : undefined} />
+      </Figures>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">Sent for printing</div>
         <div className="card-body">
           <DetailGrid>
-            <Detail label="No" value={row.printingNo} mono />
             <Detail label="Date" value={fmtDate(row.printingDate)} />
             <Detail label="Order" value={row.order ? <Link to={`/orders/${row.order.id}`}>{row.order.orderNo}</Link> : '-'} sub={row.order?.buyer?.buyerName} />
             <Detail label="Style" value={row.style?.styleNo} mono />
-            <Detail label="From unit" value={row.fromUnit ?? 'Not given - an older entry'} />
+            <Detail label="From unit" value={row.fromUnit} />
             <Detail label="Vendor" value={row.vendor?.vendorName} />
             <Detail label="UOM" value={row.uom} />
-            <Detail label="Pcs sent" value={n0(row.qty)} />
-            <Detail label="Pcs received back" value={n0(row.qtyReceived)} sub={row.receivedDate ? `last on ${fmtDate(row.receivedDate)}` : null} />
-            <Detail label="Still out" value={<strong>{n0(row.qtyOut)}</strong>} />
-            <Detail label="Status" value={<StatusBadge status={row.status} />} />
+            {row.receivedDate && <Detail label="Last received" value={fmtDate(row.receivedDate)} />}
             {row.remarks && <Detail label="Remarks" value={row.remarks} className="span-2" />}
           </DetailGrid>
         </div>

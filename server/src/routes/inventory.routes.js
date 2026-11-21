@@ -37,6 +37,7 @@ import {
   rollListQuery,
   stockSummaryQuery,
   updateItemSchema,
+  createItemSchema,
   openingStockSchema,
   reverseOpeningBalanceSchema,
   reverseOpeningBalanceBatchSchema,
@@ -207,6 +208,16 @@ router.get(
 );
 
 router.get('/items', can('INVENTORY.VIEW'), validate({ query: itemListQuery }), c.listItems);
+
+/**
+ * The Item Master's "New item": an item set up before its first receipt, with
+ * its reorder level. Under GRN.EDIT, the same as editing one below - whoever
+ * owns receiving owns the list of what is received.
+ */
+router.post('/items', can('GRN.EDIT'), validate({ body: createItemSchema }), c.createItem);
+
+/** Sets up every item the style BOMs name and the master lacks - see itemsFromBom. */
+router.post('/items/from-bom', can('GRN.EDIT'), c.itemsFromBoms);
 router.get('/items/:id', can('INVENTORY.VIEW'), validate({ params: idParam }), c.getItem);
 
 /**

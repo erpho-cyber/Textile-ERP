@@ -136,7 +136,7 @@ describe('External Secondary Checking - the inspection grid on an External QC en
   });
 
   test('the grid rides on the External QC input, in whole pieces', () => {
-    const base = { orderId: ID, styleId: ID, agencyId: ID, pcsOffered: '10' };
+    const base = { orderId: ID, styleId: ID, agencyId: ID, stitchingUnit: 'Unit 1', pcsOffered: '10' };
     const ok = createExternalQcSchema.safeParse({ ...base, inspectionLines: [{ particular: 'Press', minor: 1 }] });
     assert.equal(ok.success, true);
     const half = createExternalQcSchema.safeParse({ ...base, inspectionLines: [{ particular: 'Press', minor: 0.5 }] });

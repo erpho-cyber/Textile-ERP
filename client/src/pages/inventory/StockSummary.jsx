@@ -54,7 +54,7 @@ export default function StockSummary() {
   // Opens on fabric: the stock that matters day to day. Accessories, packaging
   // and stationery are one choice away in the Category filter.
   const list = useResourceList((params) => invApi.stock(params), {
-    pageSize: 25,
+    pageSize: 20,
     initialFilters: { location: '', itemCategory: 'Fabric' },
   });
 
@@ -270,11 +270,6 @@ function ReconcileDialog({ onClose, onDone }) {
     >
       <div className="modal-body">
         <Alert kind="error">{error}</Alert>
-
-        <p style={{ marginTop: 0 }}>
-          Every balance in this system is a cache of the stock ledger. This re-derives all of them
-          from the movements and reports anything that had drifted.
-        </p>
 
         {busy && !result && <Spinner label="Checking every balance against the ledger…" />}
 

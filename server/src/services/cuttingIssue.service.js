@@ -145,11 +145,10 @@ export function cuttingEfficiency({
 }
 
 /**
- * Handles and panels for a number of bags, from the style's panel list.
+ * Handles and panels for a number of bags.
  *
- * Where the style lists its panels, the handle count is DERIVED - bags x
- * handles per bag - and whatever was typed is not used. Where it does not,
- * the typed count stands, as it always did.
+ * The handle count is always the typed one - handles are cut and counted by
+ * hand. The panels are derived from the style's panel list where it has one.
  */
 async function derivePanels(client, styleId, bags, typedHandles) {
   const components = styleId
@@ -166,7 +165,7 @@ async function derivePanels(client, styleId, bags, typedHandles) {
     };
   }
   return {
-    handleIssued: D(counts.handles),
+    handleIssued: D(typedHandles ?? 0),
     panelsPerBag: counts.panelsPerBag,
     handlesPerBag: counts.handlesPerBag,
     panelsIssued: D(counts.panels),
@@ -445,7 +444,13 @@ export async function verify(input, tx = prisma) {
         : approval
           ? `${approval.approvalNo} is version ${approval.round} of the plan approval.`
           : `No plan approval for ${order.orderNo} - optional.`,
-      { approvalNo: approval?.approvalNo ?? null, version: approval?.round ?? null, optional: true },
+      {
+        approvalNo: approval?.approvalNo ?? null,
+        version: approval?.round ?? null,
+        optional: true,
+        // Cutting goes ahead without one, but the supervisor is told.
+        warning: Boolean(order) && !approval,
+      },
     ),
   );
 
@@ -474,6 +479,7 @@ export async function verify(input, tx = prisma) {
         approvalStatus: approval?.approvalStatus ?? null,
         approvedDate: approval?.approvedDate ?? null,
         optional: true,
+        warning: Boolean(order) && !approvalOk && !namedButNotApproved,
       },
     ),
   );
@@ -850,14 +856,20 @@ async function verifyStock(tx, input, cutting) {
 
 async function verifyStockOf(tx, fabricIssueId, input, cutting) {
   if (!fabricIssueId) {
+    // Cutting goes to stitching in pieces. The cloth they were cut from was
+    // accounted for on the Cut Pieces Receipt, so a challan with no fabric
+    // figures needs no fabric issue. One that does carry fabric still does.
+    const carriesFabric = D(input.issuedQty ?? 0).greaterThan(0);
     return {
       fabricIssue: null,
       result: check(
         'STOCK_AVAILABLE',
-        false,
-        'No fabric issue is named. Cutting has to be issued against fabric that was drawn from ' +
-          'the store, or nothing reconciles.',
-        { field: 'fabricIssueId' },
+        !carriesFabric,
+        carriesFabric
+          ? 'Fabric quantities are entered but no fabric issue is named, so there is no cloth ' +
+              'on the cutting floor to account for them against.'
+          : 'Pieces only - the fabric was accounted for on the Cut Pieces Receipt.',
+        { field: 'fabricIssueId', piecesOnly: !carriesFabric },
       ),
     };
   }
@@ -1073,14 +1085,14 @@ function project(ci) {
 //  QUERIES
 // ===========================================================================
 
-export async function list(query) {
+function listWhere(query) {
   const {
-    page, pageSize, skip, take, orderBy, search, includeDeleted,
+    search, includeDeleted,
     status, orderId, styleId, firmName, containerNo, planApprovalId, isLocked,
     dateFrom, dateTo,
   } = query;
 
-  const where = {
+  return {
     ...(includeDeleted ? {} : { deletedAt: null }),
     ...(status ? { status } : {}),
     ...(orderId ? { orderId } : {}),
@@ -1099,6 +1111,11 @@ export async function list(query) {
       : {}),
     ...searchFilter(search, SEARCH),
   };
+}
+
+export async function list(query) {
+  const { page, pageSize, skip, take, orderBy } = query;
+  const where = listWhere(query);
 
   const [rows, total, totals] = await Promise.all([
     prisma.cuttingIssue.findMany({ where, orderBy, skip, take, include: LIST_INCLUDE }),
@@ -1276,7 +1293,7 @@ export async function update(id, input, actorId) {
   await validateDropdowns(input);
 
   // Re-derived whenever the pieces or the style could have changed, so the
-  // handle count never drifts from the bags it was multiplied from.
+  // panel count never drifts from the bags it was multiplied from.
   const panels =
     input.cuttingPcsIssued !== undefined || input.styleId !== undefined || input.handleIssued !== undefined
       ? await derivePanels(

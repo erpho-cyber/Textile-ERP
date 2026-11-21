@@ -62,6 +62,7 @@ import { loadFailed } from '../../services/loadFailures.js';
 import { ExportButton } from '../../components/dataTransfer.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import DateRangeFilter from '../../components/DateRangeFilter.jsx';
+import { DocTitle } from '../shared/Detail.jsx';
 
 const CATEGORY_LABEL = {
   FABRIC: 'Fabric',
@@ -95,8 +96,6 @@ function LineTable({ lines = [] }) {
                 <td>{l.lineNo}</td>
                 <td>
                   {l.description ?? l.accessoriesItem ?? l.subCategory ?? l.itemCategory}
-                  {/* Which button: the line an 18L and a 24L button split into. */}
-                  {l.accessoryType && <span className="muted">, {l.accessoryType}</span>}
                   {/* The multiplication, in words, so a signed figure can always
                       be re-checked by hand. */}
                   {l.requirementBasis && <div className="faint small">{l.requirementBasis}</div>}
@@ -135,7 +134,7 @@ function SkippedNotice({ skipped = [] }) {
           <li key={i}>
             {s.itemCategory}
             {s.accessoriesItem ? ` / ${s.accessoriesItem}` : ''}
-            {s.accessoryType ? ` / ${s.accessoryType}` : ''}: {s.reason}
+            : {s.reason}
           </li>
         ))}
       </ul>
@@ -490,7 +489,11 @@ export function MaterialPlanDetail() {
   return (
     <>
       <PageHeader
-        title={`Material plan ${row.planNo}`}
+        title={
+          <DocTitle no={row.planNo}>
+            <StateBadge state={state} />
+          </DocTitle>
+        }
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate('/material-plans')}>
@@ -531,10 +534,6 @@ export function MaterialPlanDetail() {
         </Alert>
       )}
 
-      <div className="detail-head">
-        <StateBadge state={state} />
-      </div>
-
       {row.rejectionReason && state === 'REJECTED' && (
         <Alert kind="error">Rejected: {row.rejectionReason}</Alert>
       )}
@@ -547,10 +546,6 @@ export function MaterialPlanDetail() {
           <span>What to buy</span>
         </div>
         <div className="card-body">
-          <p className="muted dash-sub" style={{ marginTop: 0 }}>
-            Worked out from the style BOM when this plan was raised, and frozen. Editing the Style
-            Master will not change these figures. Raise the next version instead.
-          </p>
           <LineTable lines={row.lines} />
         </div>
       </div>

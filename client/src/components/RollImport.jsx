@@ -75,7 +75,8 @@ export function rollsFromRows(rows) {
     if (!qtyText || !Number.isFinite(qty) || qty <= 0) {
       throw new Error(`Row ${i + 1}: "${at(r, 'qty')}" is not a roll quantity.`);
     }
-    rolls.push({ rollNo, qty: String(qty), shade: at(r, 'shade'), dyeLot: at(r, 'dyeLot') });
+    // A "Dye Lot" column, if the sheet has one, is recognised and ignored.
+    rolls.push({ rollNo, qty: String(qty), shade: at(r, 'shade') });
   });
   if (rolls.length === 0) throw new Error('No rolls found in that file.');
   return rolls;

@@ -96,7 +96,6 @@
  *      GRN           -> Goods Received
  *      Styles & BOM  -> Styles & Materials
  *      List Masters  -> Dropdown Lists
- *      Audit         -> Audit Trail
  *
  *  THE DOCUMENTS THEMSELVES ARE NOT RENAMED. A GRN is still a GRN on the
  *  screen it opens, in its number (GRN-001), in the permission (GRN.VIEW), in
@@ -204,6 +203,7 @@ export const NAV_GROUPS = [
       { to: '/masters/vendors', label: 'Vendors', permission: 'VENDOR.VIEW', hint: 'Suppliers, dyers, printers' },
       { to: '/masters/employees', label: 'Employees', permission: 'EMPLOYEE.VIEW', hint: 'Staff named on documents' },
       { to: '/masters/styles', label: 'Styles & Materials', permission: 'STYLE.VIEW', hint: 'Material needed per piece' },
+      { to: '/masters/items', label: 'Item Master', permission: 'INVENTORY.VIEW', hint: 'Stock items and reorder levels' },
       /**
        * Every tolerance in the system, as data. Under Masters rather than under
        * a transaction module because it IS configuration - the same kind of
@@ -430,12 +430,6 @@ export const NAV_GROUPS = [
        */
       { to: '/admin/roles', label: 'Roles', permission: 'ROLE.VIEW', hint: 'What each role may do' },
       { to: '/admin/users', label: 'Users', permission: 'USER.VIEW', hint: 'Logins and passwords' },
-      /**
-       * Who changed what. Its own permission rather than USER.VIEW: the trail
-       * carries the before-and-after of every rate, price and approval in the
-       * system, so seeing it is a broader grant than administering logins.
-       */
-      { to: '/admin/audit', label: 'Audit Trail', permission: 'AUDIT.VIEW', hint: 'Who changed what' },
     ],
   },
 ];

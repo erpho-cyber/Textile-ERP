@@ -207,7 +207,7 @@ export const password = z
 export const listQuery = z
   .object({
     page: z.coerce.number().int().positive().default(1),
-    pageSize: z.coerce.number().int().positive().max(200).default(25),
+    pageSize: z.coerce.number().int().positive().max(200).default(20),
     search: z.string().trim().max(120).optional(),
     sortBy: z.string().trim().max(60).optional(),
     sortDir: z.enum(['asc', 'desc']).optional(),

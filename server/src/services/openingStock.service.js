@@ -64,10 +64,6 @@ const DEFAULT_CATEGORY = 'Fabric';
  * item - a fabric weight from L_FabricSubCat, a stationery article from
  * L_StationeryItem - and `subCategoryListFor()` is what decides. See
  * `assertRowDropdowns()`.
- *
- * `accessoryType` is absent for a different reason: a purchase order carries
- * it as FREE TEXT, and a value refused here that a PO accepts would mean the
- * trim could be ordered but not loaded.
  */
 const LIST_FIELDS = [
   ['itemCategory', 'ItemCategory'],
@@ -96,7 +92,6 @@ function normaliseRow(raw, i) {
   const subCategory = String(raw.subCategory ?? raw.fabricType ?? '').trim();
   const colorCode = String(raw.colorCode ?? raw.color ?? '').trim();
   const accessoriesItem = String(raw.accessoriesItem ?? '').trim();
-  const accessoryType = String(raw.accessoryType ?? '').trim();
   const qty = D(raw.qty ?? 0);
 
   /*
@@ -146,7 +141,6 @@ function normaliseRow(raw, i) {
     subCategory,
     colorCode,
     accessoriesItem,
-    accessoryType,
     /** Decided once, here, so nothing downstream re-derives it per branch. */
     rollTracked,
     gsm: raw.gsm ? String(raw.gsm).trim() : null,

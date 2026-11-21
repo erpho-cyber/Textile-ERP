@@ -72,12 +72,15 @@
 
 import prisma from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
-import { CSV_BOM, normaliseHeader, parseCsvRecords, toCsv } from '../utils/csv.js';
+import { escapeCell, normaliseHeader, parseCsvRecords } from '../utils/csv.js';
+import { isXlsx, readXlsx, templateXlsx } from '../utils/xlsx.js';
 import * as buyerService from './buyer.service.js';
 import * as vendorService from './vendor.service.js';
 import * as employeeService from './employee.service.js';
 import * as styleService from './style.service.js';
 import * as masterListService from './masterList.service.js';
+import * as inventoryService from './inventory.service.js';
+import { createItemSchema, updateItemSchema } from '../validators/grn.validator.js';
 import {
   createBuyerSchema,
   createEmployeeSchema,
@@ -124,6 +127,10 @@ const MAX_ISSUES = 200;
  *               `export.service.js` reads columns by this path.
  * @param blank  What an empty cell means. See rule 3 at the head of the file.
  * @param hint   Shown against the column on the import dialog.
+ * @param list   The Master List its values come from. The import template
+ *               offers that list as a dropdown on the column.
+ * @param choices  A fixed set of values for the template's dropdown, for a
+ *               column that is not a Master List (Yes / No).
  */
 const f = (key, label, opts = {}) => ({
   key,
@@ -132,6 +139,8 @@ const f = (key, label, opts = {}) => ({
   required: opts.required ?? false,
   blank: opts.blank ?? 'pass',
   hint: opts.hint ?? '',
+  list: opts.list ?? null,
+  choices: opts.choices ?? null,
 });
 
 /** Headers match on shape, not spelling: "Buyer Code", "buyer_code", "buyerCode". */
@@ -229,6 +238,30 @@ const LIST_VALUE_FIELDS = [
   f('sortOrder', 'Sort Order', { blank: 'omit', hint: 'Where it sits in the dropdown. Left alone if blank.' }),
   f('isActive', 'Is Active', { blank: 'omit', hint: 'Yes or No. An inactive value stays on old documents but is offered on no new one.' }),
 ];
+
+/**
+ * The Item Master. Category through UOM are the item's identity: they are what
+ * a purchase order names and a GRN receives into, so on an existing item they
+ * may be sent back unchanged (a round trip) but not changed - see `prepare`.
+ */
+const ITEM_IDENTITY = ['itemCategory', 'subCategory', 'accessoriesItem', 'colorCode', 'gsm', 'count', 'uom'];
+const ITEM_FIELDS = [
+  f('itemCode', 'Item Code', { hint: 'Rows are matched on it. Leave blank on a new item and one is allotted.' }),
+  f('itemCategory', 'Category', { required: true, hint: DROPDOWN_HINT, list: 'ItemCategory' }),
+  f('subCategory', 'Sub Category', { hint: 'Fabric: the sub category list (10 oz). Stationery: the stationery item.' }),
+  f('accessoriesItem', 'Accessories Item', { hint: DROPDOWN_HINT, list: 'AccessoriesItem' }),
+  f('colorCode', 'Color', { hint: DROPDOWN_HINT, list: 'ColorCode' }),
+  f('gsm', 'GSM', { hint: DROPDOWN_HINT, list: 'GSM' }),
+  f('count', 'Count'),
+  f('content', 'Content', { hint: DROPDOWN_HINT, list: 'FabricContent' }),
+  f('uom', 'UOM', { required: true, hint: DROPDOWN_HINT, list: 'UOM' }),
+  f('description', 'Description', { blank: 'omit', hint: 'Built from the columns above if blank.' }),
+  f('hsnCode', 'HSN Code'),
+  f('reorderLevel', 'Reorder Level', { blank: 'omit', hint: 'Zero or more. Left alone if blank.' }),
+  f('isActive', 'Is Active', { blank: 'omit', hint: 'Yes or No. Left alone if blank.', choices: ['Yes', 'No'] }),
+];
+
+const sameText = (a, b) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 
 // ===========================================================================
 //  THE MASTERS
@@ -356,6 +389,75 @@ export const MASTER_IMPORTS = {
     update: (id, data, actorId) => styleService.update(id, data, actorId),
   },
 
+  items: {
+    key: 'items',
+    title: 'Items',
+    // Items are set up and edited by whoever owns receiving - GRN - as on the
+    // Item Master screen.
+    module: 'GRN',
+    fields: ITEM_FIELDS,
+    identityFields: ['itemCode'],
+    identityLabel: 'Item Code',
+    note:
+      'A row with no Item Code is a new item and is allotted one. On an existing item, Category, Sub Category, ' +
+      'Accessories Item, Color, GSM, Count and UOM cannot change - a different one is a new item.',
+    createSchema: createItemSchema,
+    updateSchema: updateItemSchema,
+    findExisting: findBy('inventoryItem', 'itemCode', { insensitive: true }),
+
+    /** Two new rows for the same item, which have no code yet to clash on. */
+    fileKey: (values) =>
+      values.itemCode ? null : `new:${ITEM_IDENTITY.map((k) => normaliseHeader(values[k] ?? '')).join('|')}`,
+
+    prepare: async (input, { raw, isCreate }) => {
+      const out = { ...input };
+      if (out.isActive !== undefined && out.isActive !== null) out.isActive = parseBoolean(out.isActive, 'Is Active');
+
+      if (isCreate) {
+        if (raw.itemCode) {
+          throw ApiError.badRequest(
+            `No item has the code "${raw.itemCode}". Leave Item Code blank to add a new item.`,
+            { field: 'itemCode' },
+          );
+        }
+        // A new item is active; there is nothing to say otherwise yet.
+        delete out.itemCode;
+        delete out.isActive;
+        const twin = await inventoryService.findItemByIdentity(out);
+        if (twin) {
+          throw ApiError.badRequest(
+            `This item already exists as ${twin.itemCode} (${twin.description}). Put ${twin.itemCode} in Item Code to update it.`,
+            { field: 'itemCode' },
+          );
+        }
+        return out;
+      }
+
+      // An existing item: its identity may come back as it is, never changed.
+      const item = await prisma.inventoryItem.findFirst({
+        where: { itemCode: { equals: raw.itemCode, mode: 'insensitive' }, deletedAt: null },
+      });
+      for (const key of ITEM_IDENTITY) {
+        if (raw[key] === undefined) continue;
+        if (!sameText(raw[key], item[key])) {
+          const label = ITEM_FIELDS.find((x) => x.key === key).label;
+          throw ApiError.badRequest(
+            `${label} cannot change on an existing item (${item.itemCode} is "${item[key] || 'blank'}"). ` +
+              'A different one is a new item: add it on a row with a blank Item Code.',
+            { field: key },
+          );
+        }
+      }
+      for (const key of ['itemCode', 'content', ...ITEM_IDENTITY]) delete out[key];
+      return out;
+    },
+
+    // The Master List check, for a new item only - an update carries no identity.
+    assertDropdowns: (data) => (data.itemCategory ? inventoryService.assertItemDropdowns(data) : undefined),
+    create: (data, actorId) => inventoryService.createItem(data, actorId),
+    update: (id, data, actorId) => inventoryService.updateItem(id, data, actorId),
+  },
+
   'master-list-values': {
     key: 'master-list-values',
     title: 'Master list values',
@@ -481,10 +583,56 @@ export function importSpec(key) {
   };
 }
 
-/** A blank file with just the header row - the export's own columns. */
-export function template(key) {
-  specFor(key);
-  return CSV_BOM + toCsv(importColumns(key), []);
+/**
+ * A blank Excel file with just the header row - the export's own columns -
+ * and a dropdown on every column that names a Master List or a fixed set of
+ * values. The lists are read now, so the dropdown offers what the Master
+ * Lists screen offers today.
+ */
+export async function template(key) {
+  const master = specFor(key);
+  const codes = [...new Set(master.fields.map((x) => x.list).filter(Boolean))];
+  const lists = codes.length
+    ? await prisma.masterList.findMany({
+      where: { code: { in: codes }, deletedAt: null },
+      select: {
+        code: true,
+        values: {
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ sortOrder: 'asc' }, { value: 'asc' }],
+          select: { value: true },
+        },
+      },
+    })
+    : [];
+  const valuesOf = new Map(lists.map((l) => [l.code, l.values.map((v) => v.value)]));
+
+  return templateXlsx({
+    title: master.title,
+    rows: MAX_IMPORT_ROWS,
+    columns: master.fields.map((x) => ({
+      label: x.label,
+      values: x.choices ?? (x.list ? valuesOf.get(x.list) ?? [] : []),
+    })),
+  });
+}
+
+/**
+ * An uploaded file as the CSV text the importer reads.
+ *
+ * An .xlsx (the template, filled in) is turned into CSV here, cell for cell
+ * and row for row, so the importer has one input and an Excel row number is
+ * still the row number in the report. Anything else is read as CSV text.
+ */
+export function uploadAsCsv(buffer) {
+  if (!isXlsx(buffer)) return buffer.toString('utf8');
+  let rows;
+  try {
+    rows = readXlsx(buffer);
+  } catch {
+    throw ApiError.badRequest('That Excel file could not be read. Save it again as .xlsx, or as CSV.', { field: 'file' });
+  }
+  return rows.map((cells) => cells.map(escapeCell).join(',')).join('\r\n');
 }
 
 // ===========================================================================
@@ -721,8 +869,9 @@ export async function runImport(key, csvText, { mode = 'upsert', dryRun = true, 
 
     // A key repeated inside one file is two rows fighting over one record, and
     // whichever lands second wins silently. Named as a pair, so both are found.
-    if (hasIdentity(master, values)) {
-      const dupKey = identityKeyOf(master, values);
+    // A master whose new rows carry no key yet (items) names its own.
+    const dupKey = hasIdentity(master, values) ? identityKeyOf(master, values) : master.fileKey?.(values) ?? null;
+    if (dupKey) {
       const first = seen.get(dupKey);
       if (first !== undefined) {
         report(master.identityLabel, `${identity} is also on row ${first}. One record, one row.`);

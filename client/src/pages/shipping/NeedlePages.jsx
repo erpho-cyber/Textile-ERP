@@ -37,6 +37,44 @@ const SIZES = Array.from({ length: 10 }, (_, i) => `size${i + 1}`);
 const optionLabel = fmtOrderStyle;
 const pcsPerCarton = (row) => SIZES.reduce((a, k) => a + num(row[k]), 0);
 
+/**
+ * Where the order stands: QC approved -> needle-checked -> packed, the pieces
+ * still to check called out, and the order's own facts on one line above.
+ */
+function FlowStrip({ sheet, orderQty }) {
+  const f = sheet?.flow;
+  const approved = num(f?.approved);
+  const checked = num(f?.needleChecked);
+  const packed = num(f?.packed);
+  const waiting = num(f?.awaitingNeedle);
+  const share = (v) => (approved > 0 ? `${Math.min(100, (v / approved) * 100)}%` : '0%');
+  const val = (v) => (f ? n0(v) : '-');
+  return (
+    <div className="flow-strip">
+      <dl className="flow-strip-meta">
+        <div><dt>Order qty</dt><dd>{n0(orderQty)}</dd></div>
+        <div><dt>Size group</dt><dd>{sheet?.sizeGroup || '-'}</dd></div>
+        <div><dt>Full carton</dt><dd>{cartonMakeUp(sheet)}</dd></div>
+      </dl>
+      <div className="flow-strip-main">
+        <ol className="flow-stages">
+          <li><span>QC approved</span><strong>{val(approved)}</strong></li>
+          <li className="is-check"><span>Needle-checked</span><strong>{val(checked)}</strong></li>
+          <li className="is-pack"><span>Packed</span><strong>{val(packed)}</strong></li>
+        </ol>
+        <div className={`flow-waiting ${waiting > 0 ? 'has-work' : ''}`}>
+          <span>To check</span>
+          <strong>{val(waiting)}</strong>
+        </div>
+      </div>
+      <div className="flow-bar" aria-hidden="true">
+        <span className="is-pack" style={{ width: share(Math.min(packed, checked)) }} />
+        <span className="is-check" style={{ width: share(Math.max(0, checked - packed)) }} />
+      </div>
+    </div>
+  );
+}
+
 export function NeedleList() {
   const { can } = useAuth();
   const [ctx, setCtx] = useState(null);
@@ -116,17 +154,7 @@ export function NeedleList() {
           </Field>
           {/* Read-only figures, so they are not drawn as fields - and not drawn
               at all until there is an order for them to be about. */}
-          {key && (
-            <dl className="fact-strip">
-              <div><dt>Order qty</dt><dd>{n0(sheet?.orderQty ?? chosen?.orderQty)}</dd></div>
-              <div><dt>Size group</dt><dd>{sheet?.sizeGroup || '-'}</dd></div>
-              <div><dt>External QC approved</dt><dd>{sheet ? n0(sheet.flow.approved) : '-'}</dd></div>
-              <div className="is-key"><dt>Needle-checked</dt><dd>{sheet ? n0(sheet.flow.needleChecked) : '-'}</dd></div>
-              <div><dt>Waiting to be checked</dt><dd>{sheet ? n0(sheet.flow.awaitingNeedle) : '-'}</dd></div>
-              <div><dt>Packed</dt><dd>{sheet ? n0(sheet.flow.packed) : '-'}</dd></div>
-              <div className="is-wide"><dt>A full carton</dt><dd>{cartonMakeUp(sheet)}</dd></div>
-            </dl>
-          )}
+          {key && <FlowStrip sheet={sheet} orderQty={sheet?.orderQty ?? chosen?.orderQty} />}
         </div>
       </div>
 

@@ -24,7 +24,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { employees as employeesApi, fabricIssues as fiApi } from '../../services/erp.js';
-import { Alert, CollapsibleField, Field, Modal, Spinner, TextArea, TextInput } from '../../components/ui.jsx';
+import { Alert, CollapsibleField, Field, Modal, RecordSelect, Spinner, TextArea, TextInput } from '../../components/ui.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import { fmtNum, todayInput } from '../../utils/format.js';
 import { suggestRolls } from '../../utils/rollSuggest.js';
@@ -221,8 +221,7 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
           </div>
           {shown.length === 0 ? (
             <Alert kind="warning">
-              No roll of this fabric has anything left in the store. Receive it on a goods receipt
-              first, or close this line short.
+              No stock of this fabric.
             </Alert>
           ) : (
             <TableWrap>
@@ -257,7 +256,7 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
                           {r.forThisOrder === false && <span className="faint">, other order</span>}
                         </td>
                         <td>{[r.fabricName, r.colorCode, r.gsm].filter(Boolean).join(', ')}</td>
-                        <td>{[r.shade, r.dyeLot].filter(Boolean).join(' / ') || '-'}</td>
+                        <td>{r.shade || '-'}</td>
                         <td className="num">{fmtNum(r.balanceQty)} {r.uom}</td>
                         <td className="num" style={{ width: 130 }}>
                           {picked && (
@@ -298,20 +297,16 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
 
           <div className="form-grid two">
             <Field label="Issued by" required>
-              <select
+              <RecordSelect
+                options={employees}
+                getLabel={(e) => `${e.empName} (${e.empId})`}
+                placeholder="Choose the person issuing…"
                 value={employeeId}
                 onChange={(e) => {
                   setEmployeeId(e.target.value);
                   setIssuedByName('');
                 }}
-              >
-                <option value="">Choose the person issuing…</option>
-                {employees.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.empName} ({e.empId})
-                  </option>
-                ))}
-              </select>
+              />
             </Field>
             <Field label="…or type a name" hint="If they are not on the employee list.">
               <TextInput
@@ -321,20 +316,16 @@ export default function IssueFabricModal({ challan, line, onClose, onIssued }) {
               />
             </Field>
             <Field label="Issued to" required hint="The cutting contractor receiving the fabric.">
-              <select
+              <RecordSelect
+                options={inDepartment(employees, 'Cutting')}
+                getLabel={(e) => `${e.empName} (${e.empId})`}
+                placeholder="Choose who receives it…"
                 value={issuedToId}
                 onChange={(e) => {
                   setIssuedToId(e.target.value);
                   setIssuedToName('');
                 }}
-              >
-                <option value="">Choose who receives it…</option>
-                {inDepartment(employees, 'Cutting').map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.empName} ({e.empId})
-                  </option>
-                ))}
-              </select>
+              />
             </Field>
             <Field label="…or type a name" hint="If they are not on the employee list.">
               <TextInput

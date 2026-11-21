@@ -350,7 +350,6 @@ export function calculateRequirement(style, orderQty, effectiveQty) {
       itemCategory: line.itemCategory,
       subCategory: line.subCategory,
       accessoriesItem: line.accessoriesItem,
-      accessoryType: line.accessoryType ?? null,
       description: line.description,
       colorCode: line.colorCode,
       content: line.content,
@@ -782,7 +781,11 @@ function bomMaterials(requirementByLine) {
   const byKey = new Map();
   for (const r of requirementByLine) {
     for (const l of r.requirement?.lines ?? []) {
-      const key = [l.itemCategory, l.subCategory, l.accessoriesItem, l.accessoryType, l.colorCode, l.uom].join('|');
+      // The Item Master's seven identity columns: two fabrics differing only in
+      // GSM or count are two items, and two PO lines.
+      const key = [l.itemCategory, l.subCategory, l.accessoriesItem, l.colorCode, l.gsm, l.count, l.uom]
+        .map((v) => v ?? '')
+        .join('|');
       const row = byKey.get(key);
       if (row) {
         row.qty = row.qty.plus(D(l.withExcess));
@@ -793,10 +796,12 @@ function bomMaterials(requirementByLine) {
         itemCategory: l.itemCategory,
         subCategory: l.subCategory ?? null,
         accessoriesItem: l.accessoriesItem ?? null,
-        accessoryType: l.accessoryType ?? null,
         description: l.description ?? null,
         colorCode: l.colorCode ?? null,
         gsm: l.gsm ?? null,
+        // Part of the item's identity: without it the PO line cannot find its
+        // Item Master item.
+        count: l.count ?? null,
         content: l.content ?? null,
         uom: l.uom,
         hsnCode: l.hsnCode ?? null,
@@ -1678,14 +1683,15 @@ export async function options() {
 /**
  * The container an order ships in, for the forms that pre-fill it on picking
  * the order: the order's own Container No, else the current approved Plan
- * Approval's, else the latest production plan's. Dispatch reads it the same
- * way (containerOf in dispatch.service.js).
+ * Approval's, else the latest production plan's, else the latest purchase
+ * order raised against it. Dispatch reads it the same way (containerOf in
+ * dispatch.service.js).
  */
 async function withContainers(orders) {
   const missing = orders.filter((o) => !o.containerNo).map((o) => o.id);
   if (!missing.length) return orders;
 
-  const [approvals, plans] = await Promise.all([
+  const [approvals, plans, purchases] = await Promise.all([
     prisma.planApproval.findMany({
       where: {
         orderId: { in: missing },
@@ -1702,10 +1708,15 @@ async function withContainers(orders) {
       orderBy: { createdAt: 'desc' },
       select: { orderId: true, containerNo: true },
     }),
+    prisma.purchaseOrder.findMany({
+      where: { orderId: { in: missing }, deletedAt: null, containerNo: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      select: { orderId: true, containerNo: true },
+    }),
   ]);
 
   const found = new Map();
-  for (const row of [...approvals, ...plans]) {
+  for (const row of [...approvals, ...plans, ...purchases]) {
     if (row.containerNo?.trim() && !found.has(row.orderId)) found.set(row.orderId, row.containerNo);
   }
   return orders.map((o) => (o.containerNo ? o : { ...o, containerNo: found.get(o.id) ?? null }));
