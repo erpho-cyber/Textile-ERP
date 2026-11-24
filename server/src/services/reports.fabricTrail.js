@@ -38,6 +38,7 @@ import { loadContainerOf } from './styleContainerSummary.service.js';
 import { _internal as punctuality } from './reports.vendor.js';
 import { FABRIC_STAGES } from '../domain/fabricStage.js';
 import { ApiError } from '../utils/ApiError.js';
+import { issueRegisterOfRolls } from './reports.fabricIssue.js';
 
 const ZERO = D(0);
 const MS_PER_DAY = 86400000;
@@ -825,7 +826,7 @@ async function traceGrns(lines) {
   const out = new Map();
   for (const [headerId, group] of byHeader) {
     const rollIds = new Set([...headerOfRoll.entries()].filter(([, id]) => id === headerId).map(([rid]) => rid));
-    out.set(headerId, trailOf(group, rollIds, docs, progress));
+    out.set(headerId, { ...trailOf(group, rollIds, docs, progress), rollIds: [...rollIds] });
   }
   return out;
 }
@@ -1102,8 +1103,10 @@ async function grnAuditTrail(q) {
  * by colour and lot - and the trail in short.
  *
  * @param {string} headerId
+ * @param {{ withIssues?: boolean }} [opts]  withIssues: also the Fabric Issue
+ *   Register rows for this GRN's rolls - only for a caller who may view it.
  */
-export async function grnTrail(headerId) {
+export async function grnTrail(headerId, { withIssues = false } = {}) {
   const lines = await prisma.grn.findMany({
     where: { ...notDeleted, headerId },
     orderBy: { lineNo: 'asc' },
@@ -1114,7 +1117,8 @@ export async function grnTrail(headerId) {
   const fabric = lines.filter((g) => g.category === 'FABRIC' || g.rolls.length > 0);
   const t = fabric.length
     ? (await traceGrns(fabric)).get(headerId)
-    : { entries: [], orders: [], styles: [], dispatchedOn: null, dispatchNos: [] };
+    : { entries: [], orders: [], styles: [], dispatchedOn: null, dispatchNos: [], rollIds: [] };
+  const issueRegister = withIssues ? await issueRegisterOfRolls(t.rollIds) : null;
   const head = lines[0].header;
 
   const received = [];
@@ -1165,6 +1169,8 @@ export async function grnTrail(headerId) {
     orders: t.orders,
     dispatchedDate: t.dispatchedOn,
     dispatchNos: t.dispatchNos,
+    /** Fabric Issue Register rows for this GRN's rolls; null when not allowed. */
+    issueRegister: issueRegister?.rows ?? null,
   };
 }
 

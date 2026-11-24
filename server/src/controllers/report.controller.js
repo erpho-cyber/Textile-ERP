@@ -77,7 +77,9 @@ export const run = asyncHandler(async (req, res) => {
 });
 
 /** One GRN: what came in on it, and its trail in short. */
-export const grnTrail = asyncHandler(async (req, res) => ok(res, await grnTrailOf(req.params.id)));
+export const grnTrail = asyncHandler(async (req, res) =>
+  ok(res, await grnTrailOf(req.params.id, { withIssues: req.auth.has('FABRIC_ISSUE.VIEW') })),
+);
 
 /** The same report, as a CSV download. */
 export const csv = asyncHandler(async (req, res) => {

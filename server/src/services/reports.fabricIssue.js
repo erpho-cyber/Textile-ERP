@@ -233,6 +233,7 @@ async function fabricIssueRegister(q) {
   const issues = await prisma.fabricIssue.findMany({
     where: {
       ...LIVE_ISSUE,
+      ...(q.rollIds ? { rollId: { in: q.rollIds } } : {}),
       ...(q.purpose ? { purpose: q.purpose } : {}),
       ...(q.vendorId ? { vendorId: q.vendorId } : {}),
       ...(q.orderId ? { orderId: q.orderId } : {}),
@@ -369,6 +370,16 @@ async function fabricIssueRegister(q) {
       cutPcs: q0(rows.reduce((a, r) => a.plus(D(r.cuttingActual ?? 0)), ZERO)),
     },
   };
+}
+
+/**
+ * The register for one GRN's rolls (and the remnants cut from them) - shown
+ * on the GRN popup. A challan that also carried rolls from other GRNs counts
+ * only this GRN's rolls here.
+ */
+export async function issueRegisterOfRolls(rollIds) {
+  if (!rollIds.length) return { rows: [], totals: null };
+  return fabricIssueRegister({ rollIds });
 }
 
 export const FABRIC_ISSUE_REPORTS = {

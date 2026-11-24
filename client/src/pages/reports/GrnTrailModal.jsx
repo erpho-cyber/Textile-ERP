@@ -105,6 +105,13 @@ export default function GrnTrailModal({ id, onClose }) {
               </table>
             </TableWrap>
 
+            {data.issueRegister && (
+              <>
+                <h3 className="scs-docs-title">Issue register</h3>
+                <IssueRegister rows={data.issueRegister} onOpen={navigate} />
+              </>
+            )}
+
             {data.styleTrails ? (
               <>
                 <h3 className="scs-docs-title">Fabric</h3>
@@ -132,6 +139,60 @@ export default function GrnTrailModal({ id, onClose }) {
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * The Fabric Issue Register, for this GRN's rolls only: one line per challan.
+ * The dyer and cutting columns show only when some challan went there.
+ */
+function IssueRegister({ rows, onOpen }) {
+  if (!rows.length) return <p className="hint">Nothing issued from this GRN yet.</p>;
+  const dyer = rows.some((r) => r.receivedQty != null);
+  const cutting = rows.some((r) => r.cutReceivedQty != null);
+  const qty = (v, uom) => (v != null ? qtyText(v, uom) : <span className="faint">-</span>);
+  const text = (v) => v || <span className="faint">-</span>;
+  return (
+    <TableWrap>
+      <table className="data">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Challan No</th>
+            <th>Issue to</th>
+            <th>Party</th>
+            <th>Style</th>
+            <th>Order</th>
+            <th className="num">Qty issued</th>
+            {dyer && <th className="num">Dyer received</th>}
+            {dyer && <th className="num">Balance at dyer</th>}
+            {cutting && <th className="num">Cutting received</th>}
+            {cutting && <th className="num">Returned to store</th>}
+            {cutting && <th className="num">Pieces cut</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="clickable" onClick={() => onOpen(r.route)}>
+              <td className="nowrap">{fmtDate(r.issueDate)}</td>
+              <td className="nowrap">{r.challanNo}</td>
+              <td>{r.issueTo}</td>
+              <td>{text(r.party)}</td>
+              <td>{text(r.remark)}</td>
+              <td>{text(r.orderNo)}</td>
+              <td className="num nowrap">{qtyText(r.qty, r.uom)}</td>
+              {dyer && <td className="num nowrap">{qty(r.receivedQty, r.uom)}</td>}
+              {dyer && <td className="num nowrap">{qty(r.balanceQty, r.uom)}</td>}
+              {cutting && <td className="num nowrap">{qty(r.cutReceivedQty, r.uom)}</td>}
+              {cutting && <td className="num nowrap">{qty(r.returnedQty, r.uom)}</td>}
+              {cutting && (
+                <td className="num nowrap">{r.cuttingActual != null ? fmtNum(r.cuttingActual) : <span className="faint">-</span>}</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableWrap>
   );
 }
 
