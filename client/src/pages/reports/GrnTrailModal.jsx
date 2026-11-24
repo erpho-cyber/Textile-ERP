@@ -15,6 +15,8 @@ import { Alert, Modal, Spinner } from '../../components/ui.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import { fmtDate, fmtNum } from '../../utils/format.js';
 
+/** Fabric per piece, e.g. "0.3601 Mtrs/pc". */
+const perPiece = (v, uom) => `${fmtNum(v, { decimals: 4 })} ${uom || ''}/pc`.replace(' /pc', '/pc');
 const qtyText = (qty, uom) => `${fmtNum(qty)}${uom && uom !== 'Pcs' ? ` ${uom}` : ' pcs'}`;
 
 function when(step) {
@@ -169,11 +171,18 @@ function IssueRegister({ rows, onOpen }) {
             {cutting && <th className="num">Cutting received</th>}
             {cutting && <th className="num">Returned to store</th>}
             {cutting && <th className="num">Pieces cut</th>}
+            {cutting && <th className="num">Avg actual</th>}
+            {cutting && <th className="num">Avg projected</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.id} className="clickable" onClick={() => onOpen(r.route)}>
+            <tr
+              key={r.id}
+              className={`clickable${r.alert === 'warn' ? ' row-warn' : ''}`}
+              title={r.alert === 'warn' ? 'Used more fabric per piece than the style master allows' : undefined}
+              onClick={() => onOpen(r.route)}
+            >
               <td className="nowrap">{fmtDate(r.issueDate)}</td>
               <td className="nowrap">{r.challanNo}</td>
               <td>{r.issueTo}</td>
@@ -187,6 +196,22 @@ function IssueRegister({ rows, onOpen }) {
               {cutting && <td className="num nowrap">{qty(r.returnedQty, r.uom)}</td>}
               {cutting && (
                 <td className="num nowrap">{r.cuttingActual != null ? fmtNum(r.cuttingActual) : <span className="faint">-</span>}</td>
+              )}
+              {cutting && (
+                <td className="num nowrap">
+                  {r.avgActual != null ? (
+                    <strong style={r.alert === 'warn' ? { color: 'var(--amber-ink)' } : undefined}>
+                      {perPiece(r.avgActual, r.uom)}
+                    </strong>
+                  ) : (
+                    <span className="faint">-</span>
+                  )}
+                </td>
+              )}
+              {cutting && (
+                <td className="num nowrap">
+                  {r.avgMaster != null ? perPiece(r.avgMaster, r.uom) : <span className="faint">-</span>}
+                </td>
               )}
             </tr>
           ))}
