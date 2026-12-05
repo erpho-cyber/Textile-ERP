@@ -1167,7 +1167,10 @@ function FabricIssueChallanBody({ doc }) {
 function CuttingIssueBody({ doc }) {
   const { line, order, unit, references, excess } = doc;
   const handles = Number(line.handleIssued) > 0;
-  const totalPcs = Number(line.cuttingPcsIssued) + Number(line.handleIssued);
+  /* The total is the CUT PIECES only. Handles are listed on their own line but
+     are not added in: 1,150 bags' worth of cutting plus 1,152 handles is not
+     2,302 of anything the unit can count. */
+  const totalPcs = Number(line.cuttingPcsIssued);
 
   return (
     <>
@@ -1243,7 +1246,7 @@ function CuttingIssueBody({ doc }) {
 
       <div className="po-totals">
         <div className="po-total-line">
-          <span>Total pieces</span>
+          <span>Total cutting pieces</span>
           <b>{fmtNum(totalPcs)}</b>
         </div>
       </div>
