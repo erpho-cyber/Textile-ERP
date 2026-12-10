@@ -778,13 +778,14 @@ const TRAIL_LINE_SELECT = {
   grnNo: true,
   grnDate: true,
   billNo: true,
+  invoiceNo: true,
   item: true,
   uom: true,
   receivingQty: true,
   category: true,
   header: {
     select: {
-      id: true, grnNo: true, grnDate: true, billNo: true, billDate: true, location: true,
+      id: true, grnNo: true, grnDate: true, billNo: true, billDate: true, invoiceNo: true, location: true,
       vendor: { select: { vendorName: true } },
     },
   },
@@ -1050,6 +1051,10 @@ async function grnAuditTrail(q) {
       ...notDeleted,
       category: 'FABRIC',
       ...(headerIds ? { headerId: { in: headerIds } } : {}),
+      // Receipts are tracked by the vendor's invoice number: part of one finds it.
+      ...(q.invoiceNo?.trim()
+        ? { invoiceNo: { contains: q.invoiceNo.trim(), mode: 'insensitive' } }
+        : {}),
       ...(q.vendorId ? { vendorId: q.vendorId } : {}),
       ...(q.itemId ? { inventoryItemId: q.itemId } : {}),
       ...(from || to ? { grnDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
@@ -1073,6 +1078,7 @@ async function grnAuditTrail(q) {
       id: headerId,
       drill: headerId,
       grnNo: head?.grnNo ?? group[0].grnNo,
+      invoiceNo: head?.invoiceNo ?? group[0].invoiceNo ?? null,
       receivedDate: head?.grnDate ?? group[0].grnDate,
       vendor: head?.vendor?.vendorName ?? group[0].vendor?.vendorName ?? null,
       fabric: listText(group.map(lineFabric)),
@@ -1152,6 +1158,7 @@ export async function grnTrail(headerId, { withIssues = false } = {}) {
       vendor: head?.vendor?.vendorName ?? lines[0].vendor?.vendorName ?? null,
       billNo: head?.billNo ?? lines[0].billNo,
       billDate: head?.billDate ?? null,
+      invoiceNo: head?.invoiceNo ?? lines[0].invoiceNo ?? null,
       location: head?.location ?? null,
     },
     received,
@@ -1536,7 +1543,7 @@ export const FABRIC_TRAIL_REPORTS = {
     dateLabel: 'GRN date',
     // Heavy over a long history: the screen opens on the last 30 days.
     defaultDays: 30,
-    filters: ['grnNo', 'vendorId', 'itemId', 'dateFrom', 'dateTo'],
+    filters: ['grnNo', 'invoiceNo', 'vendorId', 'itemId', 'dateFrom', 'dateTo'],
     tiles: [
       { key: 'grns', label: 'GRNs' },
       { key: 'rolls', label: 'Rolls' },
@@ -1545,6 +1552,7 @@ export const FABRIC_TRAIL_REPORTS = {
     ],
     columns: [
       col('grnNo', 'GRN number'),
+      col('invoiceNo', 'Invoice No'),
       col('receivedDate', 'Received date', 'date'),
       col('vendor', 'Vendor'),
       col('fabric', 'Fabric / item'),

@@ -2662,6 +2662,8 @@ model Grn {
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
   /// Excel: "Bill No" (Manual) - vendor invoice / bill number
   billNo          String        @map("bill_no") @db.VarChar(60)
+  /// The vendor's tax invoice number (copied from the GRN header). Optional.
+  invoiceNo       String?       @map("invoice_no") @db.VarChar(60)
   /// Excel: "Roll No" (Manual) - printed roll reference for single-roll receipts.
   /// Individual rolls are created as FabricRoll records linked back to this GRN.
   rollNo          String?       @map("roll_no") @db.VarChar(40)
@@ -2816,6 +2818,7 @@ model Grn {
   @@index([status])
   @@index([inventoryItemId])
   @@index([billNo])
+  @@index([invoiceNo])
   @@index([category])
   @@index([deletedAt])
   @@index([reversedAt])
@@ -4932,6 +4935,10 @@ model CuttingIssue {
   panelsIssued   Decimal? @map("panels_issued") @db.Decimal(18, 4)
   panelBreakdown Json?    @map("panel_breakdown") @db.JsonB
 
+  /// Thread, labels and other trims sent with the cut pieces, as
+  /// [{ item, description, qty, uom }]. Printed on the challan; does not move stock.
+  accessories    Json     @default("[]") @db.JsonB
+
   /// C6 - the moment the challan, its OUT for consumption and wastage and its
   /// IN for the remainder were committed together. Non-null is the proof the
   /// ledger moved; `postedAt` alone only proves the paperwork was stamped.
@@ -6703,6 +6710,9 @@ model GrnHeader {
   /// The vendor's invoice / delivery challan number, as on every line.
   billNo   String    @map("bill_no") @db.VarChar(60)
   billDate DateTime? @map("bill_date") @db.Date
+  /// The vendor's tax invoice number, where it differs from the bill /
+  /// delivery challan number. Optional; receipts are tracked by it.
+  invoiceNo String?  @map("invoice_no") @db.VarChar(60)
   location String?   @db.VarChar(80)
   remarks  String?   @db.Text
 
@@ -6717,6 +6727,7 @@ model GrnHeader {
 
   @@index([vendorId])
   @@index([billNo])
+  @@index([invoiceNo])
   @@index([grnDate])
   @@index([deletedAt])
   @@map("grn_headers")

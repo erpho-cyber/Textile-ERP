@@ -66,12 +66,6 @@ export const QC_BOXES = [
 /** altAlter, altIron ... rejOther - every reason field on an entry. */
 export const REASON_FIELDS = QC_BOXES.flatMap((b) => QC_REASONS.map((r) => `${b.prefix}${r.suffix}`));
 
-export const reasonField = (box, reason) => {
-  const b = QC_BOXES.find((x) => x.box === box);
-  const r = QC_REASONS.find((x) => x.key === reason);
-  return b && r ? `${b.prefix}${r.suffix}` : null;
-};
-
 /** The sum of one box's reasons. */
 export function reasonSum(entry, box) {
   const b = QC_BOXES.find((x) => x.box === box);

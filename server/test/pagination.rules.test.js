@@ -97,7 +97,8 @@ describe('Report paging - the clamps', () => {
 
   test('pageSize is capped, so a hand-edited URL cannot ask for everything', () => {
     const { meta } = pageOf(rows(10_000), { page: 1, pageSize: 999_999 });
-    assert.ok(meta.pageSize <= 500, `pageSize was ${meta.pageSize}`);
+    // The cap is the report HARD_CAP (5000), so Print can take a whole report in one page.
+    assert.ok(meta.pageSize <= 5000, `pageSize was ${meta.pageSize}`);
     assert.ok(meta.pageCount > 1, 'the cap did not actually limit the page');
   });
 

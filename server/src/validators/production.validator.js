@@ -682,6 +682,23 @@ const cuttingIssueBody = z.object({
   handleIssued: decimal('Handle issued', { min: 0 }).optional(),
 
   /**
+   * Thread, labels and other trims sent to the unit with the cut pieces -
+   * e.g. "Thread · 3 Ply 1000 Mtr · 4 Box", "Label · Organic cotton · 1150 Pcs".
+   * Printed on the challan. Information only: it does not move stock.
+   */
+  accessories: z
+    .array(
+      z.object({
+        item: requiredText(60, 'Accessory item'),
+        description: optionalText(200),
+        qty: decimal('Accessory qty', { min: 0, allowZero: false }),
+        uom: requiredText(20, 'Accessory UOM'),
+      }),
+    )
+    .max(30, 'At most 30 accessory lines')
+    .optional(),
+
+  /**
    * C6 - THE FABRIC EQUATION.
    *
   *     issuedQty = consumedQty + remainderQty + remnantQty + wastageQty + fabricDamageQty

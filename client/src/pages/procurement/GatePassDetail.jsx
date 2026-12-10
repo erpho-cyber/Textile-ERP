@@ -25,7 +25,7 @@ import {
   TextInput,
 } from '../../components/ui.jsx';
 
-import { Detail, DetailGrid, DetailSection, DetailSections, DocTitle, TraceChain } from '../shared/Detail.jsx';
+import { Detail, DetailSection, DetailSections, DocTitle, TraceChain } from '../shared/Detail.jsx';
 import { QtyStepper } from '../../components/mobile.jsx';
 import { fmtDate, fmtDateTime, fmtEnum, fmtMoney, fmtNum } from '../../utils/format.js';
 import RollImport, { rollsTotal } from '../../components/RollImport.jsx';

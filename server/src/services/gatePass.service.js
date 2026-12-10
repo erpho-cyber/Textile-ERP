@@ -462,6 +462,7 @@ export async function getById(id) {
         grnNo: true,
         grnDate: true,
         billNo: true,
+        invoiceNo: true,
         receivingQty: true,
         amount: true,
         status: true,

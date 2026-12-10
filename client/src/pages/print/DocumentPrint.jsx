@@ -65,7 +65,7 @@ const BACK_TO = {
   'job-work': '/job-works',
   'cutting-issue': '/cutting-issues',
   'fabric-issue': '/fabric-issues',
-  'cutting-challan': '/cutting-challans',
+  'cutting-challan': '/cutting-issues',
   'dispatch-note': '/dispatches',
   'packing-list': '/dispatches',
 };
@@ -721,6 +721,7 @@ function GrnBody({ doc }) {
 
       <PrintGrid>
         <PrintField label="Bill No" value={doc.billNo} />
+        <PrintField label="Invoice No" value={doc.invoiceNo} />
         <PrintField label="Purpose" value={fmtEnum(doc.purpose)} />
         <PrintField label="PO ID" value={references.poId} />
         <PrintField label="PO date" value={references.poDate ? fmtDate(references.poDate) : null} />
@@ -1285,6 +1286,36 @@ function CuttingIssueBody({ doc }) {
             ))}
           </tbody>
         </table>
+      )}
+
+      {/* Thread, labels and trims that travel with the pieces. Listed, never
+          added to the pieces total - each has its own unit. */}
+      {doc.accessories?.length > 0 && (
+        <>
+          <div className="po-terms-title">Accessories sent with the pieces</div>
+          <table className="print-table po-items">
+            <thead>
+              <tr>
+                <th className="po-sr">Sr.</th>
+                <th>Item</th>
+                <th>Description</th>
+                <th>UOM</th>
+                <th className="num">Qty</th>
+              </tr>
+            </thead>
+            <tbody>
+              {doc.accessories.map((a, i) => (
+                <tr key={i}>
+                  <td className="po-sr">{i + 1}</td>
+                  <td><strong>{a.item}</strong></td>
+                  <td>{a.description ?? '-'}</td>
+                  <td>{a.uom}</td>
+                  <td className="num">{fmtNum(a.qty)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
 
       {/* An authorised over-cut prints its authority. A challan that cut more

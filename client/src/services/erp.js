@@ -569,34 +569,12 @@ export const scrutinies = {
 
 // --- Cutting Challan (C5) ---------------------------------------------------
 //
-//  The requirement the cutting department raises BEFORE any fabric is issued.
-//  Approval-enabled: fabric may only be issued against an approved challan, and
-//  `issuableLines` is what the Fabric Issue screen offers - so the form cannot
-//  present a line the posting would refuse.
+//  Retired from the screens: cutting is now raised through the Cut Pieces
+//  Receipt and the Cutting Issue. Challans already on record can still be
+//  printed at /print/cutting-challan/:id.
 
 export const cuttingChallans = {
-  list: (params) => requestList({ method: 'GET', url: '/cutting-challans', params }),
-  get: (id) => request({ method: 'GET', url: `/cutting-challans/${id}` }),
   print: (id) => request({ method: 'GET', url: `/cutting-challans/${id}/print` }),
-  create: (body) => request({ method: 'POST', url: '/cutting-challans', data: body }),
-  update: (id, body) => request({ method: 'PATCH', url: `/cutting-challans/${id}`, data: body }),
-  remove: (id) => request({ method: 'DELETE', url: `/cutting-challans/${id}` }),
-
-  submit: (id, body) => request({ method: 'POST', url: `/cutting-challans/${id}/submit`, data: body }),
-  approve: (id, body) => request({ method: 'POST', url: `/cutting-challans/${id}/approve`, data: body }),
-  reject: (id, reason) =>
-    request({ method: 'POST', url: `/cutting-challans/${id}/reject`, data: { reason } }),
-
-  /** Abandon the outstanding quantity, deliberately and on the record. */
-  closeShort: (id, body) =>
-    request({ method: 'POST', url: `/cutting-challans/${id}/close-short`, data: body }),
-  cancel: (id, reason) =>
-    request({ method: 'POST', url: `/cutting-challans/${id}/cancel`, data: { reason } }),
-
-  /** Lines with something still outstanding, for the Fabric Issue picker. */
-  issuableLines: (params) =>
-    request({ method: 'GET', url: '/cutting-challans/issuable-lines', params }),
-  preview: (body) => request({ method: 'POST', url: '/cutting-challans/preview', data: body }),
 };
 
 // --- Cut Pieces Receipt -------------------------------------------------------

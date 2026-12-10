@@ -18,7 +18,7 @@ export const isNumeric = (format) => format === 'qty' || format === 'money';
  * @param onDrill  opens a row that carries `drill` (a GRN, on the fabric
  *                 reports) in place, instead of following its `route`
  */
-export default function ReportTable({ report, onDrill }) {
+export default function ReportTable({ report, onDrill, totalLabel }) {
   const navigate = useNavigate();
   const openOf = (row) =>
     row.drill && onDrill ? () => onDrill(row) : row.route ? () => navigate(row.route) : undefined;
@@ -64,8 +64,40 @@ export default function ReportTable({ report, onDrill }) {
             </tr>
           ))}
         </tbody>
+        <TotalRow
+          columns={report.columns}
+          totals={report.columnTotals}
+          show={report.rows.length > 0}
+          label={
+            totalLabel ?? (report.meta?.pageCount > 1 ? `Total (all ${report.rowCount} rows)` : 'Total')
+          }
+        />
       </table>
     </TableWrap>
+  );
+}
+
+/**
+ * The Total row at the foot of a report: the server's sums over EVERY row the
+ * filters matched, not just this page. Columns that do not add up (rates,
+ * averages, days) arrive without a total and stay blank.
+ */
+function TotalRow({ columns, totals, label, show }) {
+  if (!show || !totals || Object.keys(totals).length === 0) return null;
+  return (
+    <tfoot>
+      <tr className="report-total">
+        {columns.map((col, i) =>
+          totals[col.key] !== undefined ? (
+            <td key={col.key} className="num" data-label={col.label}>
+              <ReportCell value={totals[col.key]} format={col.format} />
+            </td>
+          ) : (
+            <td key={col.key}>{i === 0 ? label : null}</td>
+          ),
+        )}
+      </tr>
+    </tfoot>
   );
 }
 

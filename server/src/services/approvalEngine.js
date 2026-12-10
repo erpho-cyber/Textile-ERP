@@ -1007,26 +1007,6 @@ export async function rectify(tx, { documentType, documentId, actor, remarks, da
   });
 }
 
-/** Sends a corrected document back. RECTIFICATION → RESUBMITTED → PENDING. */
-export async function resubmit(tx, { documentType, documentId, submittedTo, actor, remarks, data }) {
-  await transition(tx, {
-    documentType,
-    documentId,
-    to: 'RESUBMITTED',
-    actor,
-    remarks: remarks ?? 'Resubmitted after rectification',
-    data,
-  });
-
-  return transition(tx, {
-    documentType,
-    documentId,
-    to: 'PENDING_APPROVAL',
-    actor,
-    remarks: submittedTo ? `Awaiting ${submittedTo}` : 'Awaiting approval',
-  });
-}
-
 /** Cancels. Terminal from anywhere that is not already terminal. */
 export async function cancel(tx, { documentType, documentId, actor, reason, data }) {
   return transition(tx, {

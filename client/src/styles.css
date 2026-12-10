@@ -5174,3 +5174,130 @@ table.report-table th { white-space: nowrap; }
 .grt-step .value { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .grt-step .when { font-size: 12px; color: var(--text-muted); }
 .grt-step .loss { font-size: 12px; font-weight: 600; color: var(--amber-ink); }
+
+/* ==========================================================================
+   A REPORT'S TOTAL ROW, AND PRINTING A LIST OR REPORT AS THE TABLE ONLY
+   ========================================================================== */
+
+table.data tfoot td {
+  font-weight: 700;
+  background: var(--surface-2);
+  border-top: 2px solid var(--border-strong);
+  border-bottom: none;
+  white-space: nowrap;
+}
+
+/* On a phone the Total row becomes one more card, showing only the sums. */
+@media (max-width: 640px) {
+  .table-cards table.data tfoot { display: block; }
+  .table-cards table.data tfoot td:empty { display: none; }
+}
+
+/* The whole-report copy that Print renders. Paper only - see Reports.jsx. */
+.report-print { display: none; }
+
+/* Any screen with a register or report table prints JUST that table - no
+   sidebar, header, title, filters, tiles, charts, buttons or pagination.
+   Formal documents (the purchase order, challans, GRN... every `.print-sheet`)
+   are untouched and print in full. "Save as PDF" gives the same table. */
+@media print {
+  body:has(table.data):not(:has(.print-sheet))
+    *:not(table.data, table.data *, :has(table.data)) {
+    display: none !important;
+  }
+
+  /* While Print is showing the whole report, the one-page screen copy steps aside. */
+  .report-print { display: block !important; }
+  body:has(.report-print) .report-screen { display: none !important; }
+
+  /* FIT EVERY COLUMN ON THE PAPER. A register can be fifteen columns wide, so
+     table-only prints go landscape with slim margins, and headings and text
+     wrap inside their cells instead of pushing columns off the right edge.
+     Numbers stay on one line. Documents keep their own A4 portrait page. */
+  body:has(table.data):not(:has(.print-sheet)) { page: table-only; }
+
+  .table-wrap { overflow: visible !important; max-height: none !important; }
+  table.data,
+  table.data[class] {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto;
+    font-size: 9.5px !important;
+  }
+  table.data th,
+  table.data td {
+    border: 1px solid #999;
+    padding: 3px 5px;
+    color: #000;
+    position: static !important;
+    font-size: 9.5px !important;
+    min-width: 0 !important;
+    white-space: normal !important;
+    overflow-wrap: break-word;
+  }
+  table.data td.num,
+  table.data th.num { white-space: nowrap !important; overflow-wrap: normal; }
+  table.data th { background: #eee !important; }
+  table.data tbody tr:hover { background: none; }
+  table.data thead { display: table-header-group; } /* headings repeat on every page */
+  table.data tfoot { display: table-row-group; }    /* the total prints once, at the end */
+  table.data tr { page-break-inside: avoid; }
+
+  /* Screen controls inside the table. */
+  table.data th .dir,
+  table.data .col-menu-cell,
+  table.data td.actions,
+  table.data th.actions-head { display: none !important; }
+  /* The empty cell each row keeps under the column chooser. */
+  table.data:has(.col-menu-cell) tbody tr > td:last-child:not([colspan]) { display: none !important; }
+}
+
+/* A table's caption is for paper only: on screen the heading above says it. */
+table.data caption.print-caption { display: none; }
+
+@media print {
+  table.data caption.print-caption {
+    display: table-caption;
+    caption-side: top;
+    text-align: left;
+    font-weight: 700;
+    font-size: 11px;
+    padding: 0 0 4px;
+    color: #000;
+  }
+
+  /* PRINTING FROM A POPUP (e.g. the GRN trail): its tables only, not the
+     report underneath, and the popup laid flat on the paper rather than
+     fixed and scrolling on the screen. */
+  body.printing-modal *:not(.modal-backdrop, .modal-backdrop *, :has(.modal-backdrop)) {
+    display: none !important;
+  }
+  /* The page around the popup keeps no height of its own, or its screen
+     min-height prints as a blank sheet ahead of the tables. */
+  body.printing-modal :has(.modal-backdrop) {
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+  }
+  body.printing-modal .modal-backdrop,
+  body.printing-modal .modal,
+  body.printing-modal .modal > .modal-body {
+    position: static !important;
+    display: block !important;
+    inset: auto !important;
+    max-height: none !important;
+    max-width: none !important;
+    width: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    background: none !important;
+  }
+  body.printing-modal .modal .table-wrap { margin-bottom: 16px; }
+}
+
+/* The paper a table-only print uses - see `page: table-only` above. */
+@page table-only { size: A4 landscape; margin: 8mm; }

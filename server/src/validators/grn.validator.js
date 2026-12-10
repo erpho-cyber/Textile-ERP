@@ -75,6 +75,10 @@ export const createGrnSchema = z.object({
   billNo: requiredText(60, 'Bill number')
     .transform((v) => v.toUpperCase().trim())
     .refine((v) => /^[A-Z0-9\-/.]+$/.test(v), 'Bill number can only contain letters, numbers, and -/.'),
+  /// The vendor's tax invoice number, when it differs from the bill no.
+  invoiceNo: optionalText(60)
+    .transform((v) => (v ? v.toUpperCase().trim() : v))
+    .refine((v) => !v || /^[A-Z0-9\-/.]+$/.test(v), 'Invoice number can only contain letters, numbers, and -/.'),
   /// Excel: "Date" (Auto) - defaults to today.
   /// Cannot be a future date
   grnDate: isoDate
@@ -126,7 +130,7 @@ export const createGrnSchema = z.object({
  * line is what a single GRN always was.
  */
 const grnLine = createGrnSchema
-  .omit({ grnNo: true, billNo: true, grnDate: true, location: true, gatePassId: true })
+  .omit({ grnNo: true, billNo: true, invoiceNo: true, grnDate: true, location: true, gatePassId: true })
   .extend({ purpose: grnPurpose.optional() });
 
 export const createGrnDocumentSchema = z
@@ -136,6 +140,10 @@ export const createGrnDocumentSchema = z
       .transform((v) => v.toUpperCase().trim())
       .refine((v) => /^[A-Z0-9\-/.]+$/.test(v), 'Bill number can only contain letters, numbers, and -/.'),
     billDate: isoDate.nullish(),
+    /// The vendor's tax invoice number, when it differs from the bill no.
+    invoiceNo: optionalText(60)
+      .transform((v) => (v ? v.toUpperCase().trim() : v))
+      .refine((v) => !v || /^[A-Z0-9\-/.]+$/.test(v), 'Invoice number can only contain letters, numbers, and -/.'),
     grnDate: isoDate
       .optional()
       .refine((date) => !date || new Date(date) <= new Date(), 'GRN date cannot be in the future'),
@@ -158,6 +166,9 @@ export const createGrnDocumentSchema = z
  */
 export const updateGrnSchema = z.object({
   billNo: z.string().trim().min(1).max(60).optional(),
+  invoiceNo: optionalText(60)
+    .transform((v) => (v ? v.toUpperCase().trim() : v))
+    .refine((v) => !v || /^[A-Z0-9\-/.]+$/.test(v), 'Invoice number can only contain letters, numbers, and -/.'),
   grnDate: isoDate.optional(),
   purpose: grnPurpose.optional(),
   hsnCode: optionalText(20),

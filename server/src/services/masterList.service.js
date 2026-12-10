@@ -12,7 +12,6 @@ import { ApiError } from '../utils/ApiError.js';
 import { searchFilter } from '../utils/http.js';
 
 export const SORTABLE = ['code', 'name', 'createdAt'];
-export const VALUE_SORTABLE = ['value', 'sortOrder', 'createdAt'];
 
 function projectList(row) {
   return {

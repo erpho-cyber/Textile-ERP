@@ -186,14 +186,6 @@ export function FabricCoverNote({ cover, stock }) {
   );
 }
 
-function Note({ kind, children }) {
-  return (
-    <div className={`alert alert-${kind}`} role="status">
-      <div>{children}</div>
-    </div>
-  );
-}
-
 /**
  * Which plans are split by unit. Cutting is done line-wise and stitching on
  * those lines; iron, packing and dispatch are one place.

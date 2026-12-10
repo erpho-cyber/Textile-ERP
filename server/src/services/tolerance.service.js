@@ -57,9 +57,6 @@ import { istDate } from '../utils/dates.js';
 
 const D = (v) => new Prisma.Decimal(v ?? 0);
 
-export const TOLERANCE_SORTABLE = ['category', 'effectiveFrom', 'orderTolerancePct', 'createdAt'];
-export const SHRINKAGE_SORTABLE = ['process', 'effectiveFrom', 'shrinkageTolerancePct', 'createdAt'];
-
 /** Where a resolved tolerance came from. Reported alongside every number. */
 export const TOLERANCE_SOURCE = {
   /** An explicit, date-versioned row in tolerance_rules. */

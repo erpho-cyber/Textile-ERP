@@ -167,7 +167,6 @@ those things is **[docs/USE-CASE-DIAGRAM.md](docs/USE-CASE-DIAGRAM.md)**.
 │       ├── hooks/        useMasterList · useResourceList · useOptionalColumns · useIsMounted
 │       ├── layouts/      AppLayout.jsx
 │       ├── utils/        format.js    DD-MM-YYYY in Asia/Kolkata · display numbers
-│       │                 rollSuggest.js
 │       ├── pages/        Login · ChangePassword · Errors
 │       │                 Dashboard      attention · approvals · the pipeline
 │       │                 ApprovalsHub · ApprovalQueue   everything awaiting a decision
@@ -181,7 +180,7 @@ those things is **[docs/USE-CASE-DIAGRAM.md](docs/USE-CASE-DIAGRAM.md)**.
 │       │                 inventory/   InventoryHub · StockSummary · StockLedgerPage
 │       │                              RollList · RollDetail · OpeningStockPage · InventoryAnalysis
 │       │                 production/  FabricIssue* · JobWork* · ScrutinyPages
-│       │                 cutting/     CuttingIssue* · CuttingChallanPages · CutPiecesReceiptPages
+│       │                 cutting/     CuttingIssue* · CutPiecesReceiptPages
 │       │                 stitching/   StitchingPages · HourlyMonitoring · PrintingPages
 │       │                              InlineQcPages · IroningPages
 │       │                 finishing/   ExternalQcPages · AlterationPages · RejectedRegister

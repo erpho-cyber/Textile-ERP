@@ -59,21 +59,6 @@ export const SORTABLE = [
 const SEARCH = ['planNo', 'styleNo', 'containerNo', 'remarks'];
 
 /**
- * What each planning department is called, and what its line quantity means.
- *
- * SHIPPING IS CALLED DISPATCH. The enum value stays `SHIPPING` - it is what
- * every existing plan is stored as, and renaming stored data to change a word
- * on screen is how one thing ends up with two names. Only the wording moves.
- */
-export const DEPARTMENT_WORD = {
-  CUTTING: 'cutting',
-  STITCHING: 'stitching',
-  IRON: 'iron',
-  PACKING: 'packing',
-  SHIPPING: 'dispatch',
-};
-
-/**
  * The heading the "how much to produce" column carries, per department.
  *
  * Every department plans a number of PIECES. Cutting additionally carries the

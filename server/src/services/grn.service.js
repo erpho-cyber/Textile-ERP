@@ -106,6 +106,7 @@ export const SORTABLE = [
   'grnNo',
   'grnDate',
   'billNo',
+  'invoiceNo',
   'item',
   'orderQty',
   'receivingQty',
@@ -116,7 +117,7 @@ export const SORTABLE = [
   'createdAt',
 ];
 
-const SEARCH = ['grnNo', 'billNo', 'rollNo', 'item', 'hsnCode', 'remarks'];
+const SEARCH = ['grnNo', 'billNo', 'invoiceNo', 'rollNo', 'item', 'hsnCode', 'remarks'];
 
 const D = (v) => new Prisma.Decimal(v ?? 0);
 const ZERO = D(0);
@@ -146,7 +147,7 @@ export const RECEIPT_TOLERANCE = {
 };
 
 const INCLUDE = {
-  header: { select: { id: true, grnNo: true, billNo: true, _count: { select: { lines: { where: { deletedAt: null } } } } } },
+  header: { select: { id: true, grnNo: true, billNo: true, invoiceNo: true, _count: { select: { lines: { where: { deletedAt: null } } } } } },
   purchaseOrder: {
     select: {
       id: true,
@@ -857,6 +858,7 @@ export async function create(input, actor) {
       grnNo: input.grnNo,
       grnDate: input.grnDate,
       billNo: input.billNo,
+      invoiceNo: input.invoiceNo,
       location: input.location,
       lines: [input],
     },
@@ -897,6 +899,7 @@ async function createDocumentInternal(input, actor) {
   const common = defined({
     grnDate: input.grnDate,
     billNo: input.billNo,
+    invoiceNo: input.invoiceNo,
     location: input.location,
     purpose: input.purpose,
     gstRatePct: input.gstRatePct,
@@ -955,6 +958,7 @@ async function createDocumentInternal(input, actor) {
           vendorId,
           billNo: String(input.billNo ?? lines[0].billNo).trim(),
           billDate: input.billDate ? new Date(input.billDate) : null,
+          invoiceNo: input.invoiceNo ?? lines[0].invoiceNo ?? null,
           location: input.location ?? prepared[0].location,
           remarks: input.headerRemarks ?? null,
           createdById: actor.userId,
@@ -1165,6 +1169,7 @@ async function writeLine(tx, ctx, { header, lineNo }, actor) {
         lineNo,
         purchaseOrderId: po.id,
         billNo: input.billNo.trim(),
+        invoiceNo: input.invoiceNo ?? null,
         rollNo: rollsIn.length === 1 ? (rollsIn[0].rollNo ?? null) : null,
         grnDate: input.grnDate ? new Date(input.grnDate) : new Date(),
         purpose: input.purpose ?? purposeOf(po),
@@ -1515,10 +1520,23 @@ export async function update(id, input, actorId) {
     }
   }
 
+  // The invoice belongs to the whole delivery: every line of the receipt and
+  // its header carry the same number, so a search by it finds all of them.
+  if (input.invoiceNo !== undefined && grn.headerId) {
+    await prisma.$transaction([
+      prisma.grnHeader.update({ where: { id: grn.headerId }, data: { invoiceNo: input.invoiceNo || null } }),
+      prisma.grn.updateMany({
+        where: { headerId: grn.headerId, deletedAt: null },
+        data: { invoiceNo: input.invoiceNo || null },
+      }),
+    ]);
+  }
+
   const updated = await prisma.grn.update({
     where: { id },
     data: {
       ...(input.billNo !== undefined ? { billNo: input.billNo.trim() } : {}),
+      ...(input.invoiceNo !== undefined ? { invoiceNo: input.invoiceNo || null } : {}),
       ...(input.grnDate !== undefined ? { grnDate: new Date(input.grnDate) } : {}),
       ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
       ...(input.hsnCode !== undefined ? { hsnCode: input.hsnCode } : {}),
@@ -1749,6 +1767,7 @@ export async function printView(id) {
     grnNo: grn.grnNo,
     grnDate: grn.grnDate,
     billNo: grn.billNo,
+    invoiceNo: grn.invoiceNo,
     purpose: grn.purpose,
     status: grn.status,
     posted: Boolean(grn.postedAt),
@@ -1854,8 +1873,8 @@ export async function invoiceView(id) {
 
   return {
     documentTitle: 'PURCHASE INVOICE',
-    /** The vendor's bill is the invoice. */
-    invoiceNo: grn.billNo,
+    /** The vendor's invoice number; the bill number where none was entered. */
+    invoiceNo: grn.invoiceNo || grn.billNo,
     invoiceDate: grn.grnDate,
     grnNo: grn.grnNo,
     status: grn.status,

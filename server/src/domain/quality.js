@@ -39,16 +39,6 @@ export function ratio(numerator, denominator) {
 //  INTERNAL QUALITY CHECK, FINAL CHECKER REPORT
 // ===========================================================================
 
-export function checkDefectsWithinChecked(checked, defects, defectField) {
-  if (n(defects) > n(checked)) {
-    return {
-      field: defectField,
-      message: `Defect pieces (${n(defects)}) cannot be more than the pieces checked (${n(checked)})`,
-    };
-  }
-  return null;
-}
-
 /** The QC status after which the work goes back to a unit. */
 export const QC_STATUS_REJECTED = 'Rejected';
 

@@ -75,6 +75,7 @@ export const reportQuery = z
     mapStatus: z.enum(MAP_STATUSES).optional(),
     /** GRN audit trail (and the drill-down into it): part of a GRN number. */
     grnNo: z.string().trim().max(40).optional(),
+    invoiceNo: z.string().trim().max(60).optional(),
     containerNo: z.string().trim().max(40).optional(),
 
     // What state
@@ -97,7 +98,7 @@ export const reportQuery = z
      * always the whole thing. See `runForExport` in the service.
      */
     page: z.coerce.number().int().positive().optional(),
-    pageSize: z.coerce.number().int().positive().max(500).optional(),
+    pageSize: z.coerce.number().int().positive().max(5000).optional(),
     /** '1' runs the report again instead of reusing the last minute's run. */
     fresh: z.enum(['1']).optional(),
   })

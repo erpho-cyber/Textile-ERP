@@ -145,6 +145,23 @@ export function cuttingEfficiency({
 }
 
 /**
+ * Thread, labels and other trims sent with the cut pieces, cleaned to
+ * [{ item, description, qty, uom }]. Anything that is not such a line is
+ * dropped, so a stray value in the column can never break the challan.
+ */
+function accessoryLines(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((a) => a && a.item && a.uom && a.qty !== undefined && a.qty !== null)
+    .map((a) => ({
+      item: String(a.item),
+      description: a.description ? String(a.description) : null,
+      qty: D(a.qty).toDecimalPlaces(4).toFixed(),
+      uom: String(a.uom),
+    }));
+}
+
+/**
  * Handles and panels for a number of bags.
  *
  * The handle count is always the typed one - handles are cut and counted by
@@ -1244,6 +1261,7 @@ export async function create(input, actorId) {
         unitWiseCuttingPcsToBeIssued: D(input.unitWiseCuttingPcsToBeIssued ?? 0),
         cuttingPcsIssued: D(input.cuttingPcsIssued ?? 0),
         cuttingPcsDamaged: D(input.cuttingPcsDamaged ?? 0),
+        accessories: accessoryLines(input.accessories),
         ...panels,
         // C6 - the fabric equation. Stored as given; balanced at posting, not
         // at creation, so a draft can be built up a field at a time.
@@ -1324,6 +1342,9 @@ export async function update(id, input, actorId) {
           : {}),
         ...(input.cuttingPcsIssued !== undefined
           ? { cuttingPcsIssued: D(input.cuttingPcsIssued) }
+          : {}),
+        ...(input.accessories !== undefined
+          ? { accessories: accessoryLines(input.accessories) }
           : {}),
         ...(input.cuttingPcsDamaged !== undefined
           ? { cuttingPcsDamaged: D(input.cuttingPcsDamaged) }
@@ -1765,6 +1786,8 @@ export async function printView(id) {
     },
     /** Panel by panel, as frozen on the challan. Null for a style with no panel list. */
     panels: Array.isArray(ci.panelBreakdown) ? ci.panelBreakdown : null,
+    /** Thread, labels and trims sent with the pieces. Listed, never totalled. */
+    accessories: accessoryLines(ci.accessories),
     spec: ci.style
       ? {
           size: [ci.style.bagLength, ci.style.bagWidth, ci.style.bagHeight]

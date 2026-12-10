@@ -415,6 +415,15 @@ export function CuttingIssueDetail() {
           <Detail label="Style No" value={c.style?.styleNo} mono sub={c.style?.styleDescription} />
           <Detail label="Firm / unit" value={c.firmName} />
           <Detail label="Container No" value={c.containerNo} />
+          {c.accessories?.length > 0 && (
+            <Detail
+              label="Accessories sent"
+              className="span-2"
+              value={c.accessories
+                .map((a) => `${a.item}${a.description ? ` (${a.description})` : ''}: ${fmtNum(a.qty)} ${a.uom}`)
+                .join(', ')}
+            />
+          )}
           {!carriesFabric && <Detail label="Plan" value={c.planning?.planNo} mono />}
           {!carriesFabric && (
             <Detail

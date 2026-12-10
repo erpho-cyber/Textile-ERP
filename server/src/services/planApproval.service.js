@@ -131,9 +131,6 @@ const LIST_INCLUDE = {
   lines: { where: { deletedAt: null }, select: { id: true, planType: true, plannedQty: true, uom: true } },
 };
 
-/** C7 - the three plan types, named once. */
-export const PLAN_TYPES = ['CUTTING', 'STITCHING', 'SHIPPING'];
-
 /**
  * What each plan type is, in words, for a screen to render.
  *

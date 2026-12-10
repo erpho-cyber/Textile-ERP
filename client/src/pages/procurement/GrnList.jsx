@@ -150,7 +150,7 @@ export default function GrnList() {
               <TextInput
                 id="grn-search"
                 type="search"
-                placeholder="Search GRN no, bill no, roll no, item…"
+                placeholder="Search GRN no, invoice no, bill no, roll no, item…"
                 value={list.search}
                 onChange={(e) => list.setSearch(e.target.value)}
               />
@@ -289,6 +289,7 @@ export default function GrnList() {
                                 <th>GRN No</th>
                                 <th>Date</th>
                                 <th>Bill No</th>
+                                <th>Invoice No</th>
                                 <th>Item</th>
                                 <th className="num">Received</th>
                                 <th className="num">Rate</th>
@@ -310,6 +311,7 @@ export default function GrnList() {
                                   <td className="code">{g.grnNo}</td>
                                   <td className="nowrap">{fmtDate(g.grnDate)}</td>
                                   <td>{g.billNo}</td>
+                                  <td>{g.invoiceNo || <span className="faint">-</span>}</td>
                                   <td>
                                     {g.item}
                                     {g.poLine && describeLine(g.poLine) && (

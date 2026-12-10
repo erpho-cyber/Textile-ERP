@@ -71,7 +71,7 @@ import { fmtNum, todayInput } from '../../utils/format.js';
 import { loadFailed } from '../../services/loadFailures.js';
 
 let unitKeySeq = 0;
-const blankUnit = () => ({ key: ++unitKeySeq, firmName: '', pcs: '', handles: '' });
+const blankUnit = () => ({ key: ++unitKeySeq, firmName: '', pcs: '', handles: '', accessories: [] });
 
 export default function CuttingIssueForm() {
   const navigate = useNavigate();
@@ -243,6 +243,7 @@ export default function CuttingIssueForm() {
             plannedCutting: preview?.context.plannedCuttingPcs ?? undefined,
             cuttingPcsIssued: String(u.pcs),
             handleIssued: u.handles === '' ? undefined : String(u.handles),
+            accessories: filledAccessories(u.accessories),
             remarks: remarks || null,
           }),
         );
@@ -273,7 +274,8 @@ export default function CuttingIssueForm() {
   const unitNames = units.map((u) => u.firmName).filter(Boolean);
   const repeatedUnit = unitNames.find((n, i) => unitNames.indexOf(n) !== i);
   const unitsReady = units.every((u) => u.firmName && Number(u.pcs) > 0) && !repeatedUnit;
-  const ready = preview?.canPost && cuttingPcs > 0 && unitsReady;
+  const accessoryProblem = units.map((u) => accessoryError(u.accessories)).find(Boolean) ?? null;
+  const ready = preview?.canPost && cuttingPcs > 0 && unitsReady && !accessoryProblem;
 
   /** Why Post is still disabled, in one line under the button. */
   const blocker = !orderId
@@ -288,7 +290,7 @@ export default function CuttingIssueForm() {
             ? `Enter the pieces going to ${units.length > 1 ? 'each unit' : 'stitching'}.`
             : preview && !preview.canPost
               ? `${preview.failures.length} check${preview.failures.length === 1 ? '' : 's'} not passed - see above.`
-              : null;
+              : accessoryProblem;
 
   return (
     <div className="floor-page ci-page">
@@ -485,6 +487,13 @@ export default function CuttingIssueForm() {
                     label="Handles issued"
                     compact
                   />
+
+                  <AccessoriesEditor
+                    idPrefix={`ci-acc-${u.key}`}
+                    lines={u.accessories}
+                    onChange={(accessories) => setUnit(u.key, { accessories })}
+                    error={accessoryError(u.accessories)}
+                  />
                 </div>
               );
             })}
@@ -594,6 +603,12 @@ export default function CuttingIssueForm() {
             : units.map((u) => ({ label: u.firmName, value: `${fmtNum(u.pcs)} pcs` }))),
           { label: 'Pieces', value: fmtNum(cuttingPcs) },
           { label: 'Handles', value: handles },
+          ...units.flatMap((u, ui) =>
+            filledAccessories(u.accessories).map((a, i) => ({
+              label: `${units.length > 1 ? `${u.firmName || `Unit ${ui + 1}`} - ` : ''}Accessory ${i + 1}`,
+              value: `${a.item}${a.description ? `, ${a.description}` : ''}: ${fmtNum(a.qty)} ${a.uom}`,
+            })),
+          ),
           { label: 'Plan approval', value: ctx?.approvalNo ? `${ctx.approvalNo} (v${ctx.approvalVersion})` : 'None' },
         ]}
         warning={
@@ -605,6 +620,88 @@ export default function CuttingIssueForm() {
         onCancel={() => setConfirming(false)}
         busy={busy}
       />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+//  Accessories sent with the cut pieces - thread, labels and other trims
+// ---------------------------------------------------------------------------
+
+const ACCESSORY_ITEMS = ['Thread', 'Label', 'Zipper', 'Button', 'Packaging'];
+const ACCESSORY_UOMS = ['Box', 'Cone', 'Mtr', 'Pcs', 'Kg', 'Roll'];
+const blankAccessory = (item = '') => ({ item, description: '', qty: '', uom: item === 'Label' ? 'Pcs' : '' });
+
+/** Lines with nothing typed in them are dropped; the rest go to the server. */
+function filledAccessories(lines = []) {
+  return lines
+    .filter((a) => a.item.trim() || a.description.trim() || a.qty !== '' || a.uom.trim())
+    .map((a) => ({
+      item: a.item.trim(),
+      description: a.description.trim() || null,
+      qty: String(a.qty),
+      uom: a.uom.trim(),
+    }));
+}
+
+/** Why the accessory lines cannot be saved yet, or null. */
+function accessoryError(lines) {
+  const bad = filledAccessories(lines).findIndex((a) => !a.item || !a.uom || !(Number(a.qty) > 0));
+  return bad === -1 ? null : `Accessory line ${bad + 1} needs an item, a quantity above zero and a UOM.`;
+}
+
+/** Thread / label lines for one unit's challan. They print on the challan. */
+function AccessoriesEditor({ idPrefix, lines, onChange, error }) {
+  const set = (i, k, value) => onChange(lines.map((a, j) => (j === i ? { ...a, [k]: value } : a)));
+
+  return (
+    <div className="ci-accessories" style={{ marginTop: 12 }}>
+      <div className="ci-totals-label" style={{ marginBottom: 6 }}>Accessories sent with the pieces</div>
+
+      <datalist id={`${idPrefix}-items`}>
+        {ACCESSORY_ITEMS.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id={`${idPrefix}-uoms`}>
+        {ACCESSORY_UOMS.map((v) => <option key={v} value={v} />)}
+      </datalist>
+
+      {lines.map((a, i) => (
+        <div key={i} className="form-grid" style={{ alignItems: 'end', marginBottom: 8 }}>
+          <Field label="Item">
+            <TextInput list={`${idPrefix}-items`} value={a.item}
+              onChange={(e) => set(i, 'item', e.target.value)} placeholder="Thread / Label" />
+          </Field>
+          <Field label="Description">
+            <TextInput value={a.description} onChange={(e) => set(i, 'description', e.target.value)}
+              placeholder="e.g. 3 Ply 1000 Mtr, Organic cotton label" />
+          </Field>
+          <Field label="Qty">
+            <TextInput type="number" step="0.0001" min="0" value={a.qty}
+              onChange={(e) => set(i, 'qty', e.target.value)} />
+          </Field>
+          <Field label="UOM">
+            <TextInput list={`${idPrefix}-uoms`} value={a.uom}
+              onChange={(e) => set(i, 'uom', e.target.value)} placeholder="Box / Pcs" />
+          </Field>
+          <button type="button" className="btn btn-sm" onClick={() => onChange(lines.filter((_, j) => j !== i))}>
+            Remove
+          </button>
+        </div>
+      ))}
+
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="btn btn-sm" onClick={() => onChange([...lines, blankAccessory('Thread')])}>
+          + Thread
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => onChange([...lines, blankAccessory('Label')])}>
+          + Label
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => onChange([...lines, blankAccessory()])}>
+          + Other
+        </button>
+      </div>
+
+      {error && <p className="err" style={{ margin: '6px 0 0' }}>{error}</p>}
     </div>
   );
 }

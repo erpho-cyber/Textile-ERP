@@ -2,7 +2,7 @@ import * as service from '../services/report.service.js';
 import { grnTrail as grnTrailOf } from '../services/reports.fabricTrail.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler, ok } from '../utils/http.js';
-import { istDate, istIsoDate } from '../utils/dates.js';
+import { istIsoDate } from '../utils/dates.js';
 import { toXlsx } from '../utils/xlsx.js';
 
 /**
@@ -101,16 +101,10 @@ export const csv = asyncHandler(async (req, res) => {
  */
 export const xlsx = asyncHandler(async (req, res) => {
   const report = await service.runForExport(req.params.key, withCaller(req), callerOf(req));
-  const { dateFrom, dateTo } = req.query;
-  const period =
-    dateFrom || dateTo
-      ? `${dateFrom ? istDate(dateFrom) : 'From the start'} to ${dateTo ? istDate(dateTo) : 'today'}`
-      : 'All dates';
+  // The table only - no title block above it - with the Total row at the end.
   const body = toXlsx({
     columns: report.columns,
-    rows: report.rows,
-    title: report.title,
-    subtitle: `${period} · ${report.rowCount} rows · generated ${istDate(new Date())}`,
+    rows: service.rowsWithTotal(report),
   });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="${req.params.key}-${istIsoDate()}.xlsx"`);

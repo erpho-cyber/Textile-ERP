@@ -1259,7 +1259,7 @@ export function GrnDocumentForm() {
   const [pos, setPos] = useState(null);
   // GRN date starts blank: the store keys the day the goods actually came in,
   // which is often not the day the receipt is entered.
-  const [head, setHead] = useState({ vendorId: params.get('vendor') ?? '', billNo: '', billDate: '', grnDate: '', gstRatePct: '', location: 'MAIN STORE', headerRemarks: '' });
+  const [head, setHead] = useState({ vendorId: params.get('vendor') ?? '', billNo: '', billDate: '', invoiceNo: '', grnDate: '', gstRatePct: '', location: 'MAIN STORE', headerRemarks: '' });
   const [lines, setLines] = useState([blankGrnLine()]);
   // Each line's server preview, by line key - reported up by the line itself.
   const [previews, setPreviews] = useState({});
@@ -1336,6 +1336,7 @@ export function GrnDocumentForm() {
       const doc = await grnApi.createDocument({
         billNo: head.billNo,
         billDate: head.billDate || null,
+        invoiceNo: head.invoiceNo.trim() || undefined,
         grnDate: head.grnDate,
         gstRatePct: head.gstRatePct || undefined,
         location: head.location || undefined,
@@ -1385,6 +1386,9 @@ export function GrnDocumentForm() {
             </Field>
             <Field label="Bill / challan no" required><TextInput value={head.billNo} maxLength={60} onChange={setH('billNo')} /></Field>
             <Field label="Bill date"><TextInput type="date" value={head.billDate} onChange={setH('billDate')} /></Field>
+            <Field label="Invoice no" hint="The vendor's tax invoice number, if different from the bill / challan no.">
+              <TextInput value={head.invoiceNo} maxLength={60} onChange={setH('invoiceNo')} />
+            </Field>
             <Field label="GRN date" required><TextInput type="date" value={head.grnDate} max={today()} onChange={setH('grnDate')} /></Field>
             <Field label="GST rate">
               <EnumSelect options={gstRates.map((r) => ({ value: r.value, label: r.label }))} placeholder="No GST / unregistered"
@@ -1570,6 +1574,7 @@ export function GrnDocumentDetail() {
           <span>
             {doc.vendor?.vendorName}
             {doc.billNo && <span className="faint" style={{ fontWeight: 400 }}> · bill {doc.billNo}</span>}
+            {doc.invoiceNo && <span className="faint" style={{ fontWeight: 400 }}> · invoice {doc.invoiceNo}</span>}
           </span>
         </div>
         <div className="card-body">

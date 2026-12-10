@@ -67,8 +67,6 @@ export const SORTABLE = [
   'createdAt',
 ];
 
-export const RECEIPT_SORTABLE = ['receiptNo', 'receiptDate', 'qtyReceived', 'shrinkagePct', 'status'];
-
 const SEARCH = ['dyeIssueNo', 'colourCode', 'content', 'count', 'construction', 'gsm', 'remark'];
 
 const D = (v) => new Prisma.Decimal(v ?? 0);

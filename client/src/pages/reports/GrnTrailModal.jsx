@@ -19,6 +19,35 @@ import { fmtDate, fmtNum } from '../../utils/format.js';
 const perPiece = (v, uom) => `${fmtNum(v, { decimals: 4 })} ${uom || ''}/pc`.replace(' /pc', '/pc');
 const qtyText = (qty, uom) => `${fmtNum(qty)}${uom && uom !== 'Pcs' ? ` ${uom}` : ' pcs'}`;
 
+/**
+ * A quantity column added up for the Total row, per UOM: "4,603.5 Mtrs", or
+ * "1,200 Mtrs + 30 Kg" when lines are in different units - metres and kilos
+ * are never added together. Empty when no row has a value.
+ */
+function sumText(rows, get, uomOf) {
+  const by = new Map();
+  for (const r of rows) {
+    const v = get(r);
+    if (v == null || v === '' || Number.isNaN(Number(v))) continue;
+    const u = uomOf(r) || '';
+    by.set(u, (by.get(u) ?? 0) + Number(v));
+  }
+  return [...by].map(([u, v]) => qtyText(Math.round(v * 10000) / 10000, u)).join(' + ');
+}
+
+/** A plain count added up (rolls, pieces). */
+const sumCount = (rows, get) => rows.reduce((a, r) => a + (Number(get(r)) || 0), 0);
+
+/**
+ * Prints this popup's tables only - not the report behind it. The class tells
+ * the print stylesheet which tables to keep; see `body.printing-modal`.
+ */
+function printTables() {
+  document.body.classList.add('printing-modal');
+  window.addEventListener('afterprint', () => document.body.classList.remove('printing-modal'), { once: true });
+  window.print();
+}
+
 function when(step) {
   const from = fmtDate(step.from);
   if (!step.to) return `Since ${from}`;
@@ -58,9 +87,14 @@ export default function GrnTrailModal({ id, onClose }) {
       onClose={onClose}
       footer={
         grn && (
-          <button type="button" className="btn" onClick={() => navigate(`/grns/${grn.lineId}`)}>
-            Open GRN
-          </button>
+          <>
+            <button type="button" className="btn" onClick={printTables}>
+              Print
+            </button>
+            <button type="button" className="btn" onClick={() => navigate(`/grns/${grn.lineId}`)}>
+              Open GRN
+            </button>
+          </>
         )
       }
     >
@@ -74,12 +108,14 @@ export default function GrnTrailModal({ id, onClose }) {
               <Info label="Received">{fmtDate(grn.grnDate)}</Info>
               <Info label="Vendor">{grn.vendor}</Info>
               <Info label="Bill no">{grn.billNo}</Info>
+              <Info label="Invoice no">{grn.invoiceNo}</Info>
               <Info label="Location">{grn.location}</Info>
             </div>
 
             <h3 className="scs-docs-title">What came in</h3>
             <TableWrap>
               <table className="data">
+                <caption className="print-caption">{grn.grnNo} · What came in</caption>
                 <thead>
                   <tr>
                     <th>Item</th>
@@ -104,13 +140,25 @@ export default function GrnTrailModal({ id, onClose }) {
                     </tr>
                   ))}
                 </tbody>
+                {received.length > 1 && (
+                  <tfoot>
+                    <tr className="report-total">
+                      <td>Total</td>
+                      <td />
+                      <td />
+                      <td className="num">{fmtNum(sumCount(received, (r) => r.rolls))}</td>
+                      <td className="num nowrap">{sumText(received, (r) => r.qty, (r) => r.uom)}</td>
+                      <td className="num nowrap">{sumText(received, (r) => r.balance, (r) => r.uom)}</td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </TableWrap>
 
             {data.issueRegister && (
               <>
                 <h3 className="scs-docs-title">Issue register</h3>
-                <IssueRegister rows={data.issueRegister} onOpen={navigate} />
+                <IssueRegister rows={data.issueRegister} onOpen={navigate} grnNo={grn.grnNo} />
               </>
             )}
 
@@ -148,7 +196,7 @@ export default function GrnTrailModal({ id, onClose }) {
  * The Fabric Issue Register, for this GRN's rolls only: one line per challan.
  * The dyer and cutting columns show only when some challan went there.
  */
-function IssueRegister({ rows, onOpen }) {
+function IssueRegister({ rows, onOpen, grnNo }) {
   if (!rows.length) return <p className="hint">Nothing issued from this GRN yet.</p>;
   const dyer = rows.some((r) => r.receivedQty != null);
   const cutting = rows.some((r) => r.cutReceivedQty != null);
@@ -157,6 +205,7 @@ function IssueRegister({ rows, onOpen }) {
   return (
     <TableWrap>
       <table className="data">
+        <caption className="print-caption">{grnNo} · Issue register</caption>
         <thead>
           <tr>
             <th>Date</th>
@@ -216,6 +265,26 @@ function IssueRegister({ rows, onOpen }) {
             </tr>
           ))}
         </tbody>
+        {rows.length > 1 && (
+          <tfoot>
+            <tr className="report-total">
+              <td>Total</td>
+              <td />
+              <td />
+              <td />
+              <td />
+              <td />
+              <td className="num nowrap">{sumText(rows, (r) => r.qty, (r) => r.uom)}</td>
+              {dyer && <td className="num nowrap">{sumText(rows, (r) => r.receivedQty, (r) => r.uom)}</td>}
+              {dyer && <td className="num nowrap">{sumText(rows, (r) => r.balanceQty, (r) => r.uom)}</td>}
+              {cutting && <td className="num nowrap">{sumText(rows, (r) => r.cutReceivedQty, (r) => r.uom)}</td>}
+              {cutting && <td className="num nowrap">{sumText(rows, (r) => r.returnedQty, (r) => r.uom)}</td>}
+              {cutting && <td className="num nowrap">{fmtNum(sumCount(rows, (r) => r.cuttingActual))}</td>}
+              {cutting && <td />}
+              {cutting && <td />}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </TableWrap>
   );

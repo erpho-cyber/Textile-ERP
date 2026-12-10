@@ -46,7 +46,12 @@ function Icon({ name }) {
   );
 }
 
-export default function ReportDownloads({ reportKey, filters, onError, print = false }) {
+/**
+ * @param print    show the Print button
+ * @param onPrint  what Print does - the Reports screen fetches every row first;
+ *                 without it, the page on screen is printed as it is
+ */
+export default function ReportDownloads({ reportKey, filters, onError, print = false, onPrint, printing = false }) {
   const [busy, setBusy] = useState(null); // 'xlsx' | 'csv' | null
 
   const download = (kind) => {
@@ -67,9 +72,15 @@ export default function ReportDownloads({ reportKey, filters, onError, print = f
         {busy === 'csv' ? 'Preparing…' : 'CSV'}
       </button>
       {print && (
-        <button type="button" className="btn rv-btn" onClick={() => window.print()}>
+        <button
+          type="button"
+          className="btn rv-btn"
+          onClick={() => (onPrint ? onPrint() : window.print())}
+          disabled={printing}
+          title="Prints the table only - every matching row, with the total at the end."
+        >
           <Icon name="print" />
-          Print
+          {printing ? 'Preparing…' : 'Print'}
         </button>
       )}
     </div>

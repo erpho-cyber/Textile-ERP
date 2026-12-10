@@ -43,20 +43,6 @@ const STATUS_OPTIONS = [
   { value: 'PENDING', label: 'Pending' },
   { value: 'CLEARED', label: 'Cleared' },
 ];
-/*
- * The seven values of the IssuePurpose enum, worded for a reader.
- *
- * EXPORTED because the pass's own screen offers the same choice when a pass is
- * allocated to a document, and it was reaching for a Master List called
- * "Purpose" that has never existed - so that dropdown came up empty on a field
- * the form marked required. Purpose is an enum in the schema, not a list
- * somebody maintains, so there is nothing to look up: these are the values,
- * and they match `gatePass.validator.js`.
- */
-export const PURPOSE_OPTIONS = [
-  'CUTTING', 'DYEING', 'PRINTING', 'STITCHING', 'RETURN', 'SAMPLING', 'OTHER',
-].map((p) => ({ value: p, label: p.charAt(0) + p.slice(1).toLowerCase() }));
-
 /**
  * What this register can show, and what it shows unasked.
  *

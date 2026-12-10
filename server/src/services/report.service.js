@@ -36,6 +36,7 @@
 
 import { ApiError } from '../utils/ApiError.js';
 import { toCsv as writeCsv } from '../utils/csv.js';
+import { D } from '../utils/figures.js';
 import { EXTRA_REPORTS } from './reports.extra.js';
 import { INVENTORY_ANALYSIS_REPORTS } from './reports.inventory.js';
 import { STOCK_DETAIL_REPORTS } from './reports.stock.js';
@@ -196,7 +197,8 @@ const HARD_CAP = 5000;
 
 /** Rows on a page of a report, and the most anybody may ask for at once. */
 const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 500;
+// As large as HARD_CAP, so Print can ask for the whole report in one page.
+const MAX_PAGE_SIZE = HARD_CAP;
 
 /**
  * Runs one report and returns one page of it.
@@ -273,6 +275,8 @@ async function assemble(key, query) {
     generatedAt: new Date().toISOString(),
     ...result,
     rows,
+    /** The Total row, column by column, over every matched row. */
+    columnTotals: columnTotals(report.columns, rows),
     /** Every row the filters matched - what the totals describe. */
     rowCount: rows.length,
     /**
@@ -428,5 +432,53 @@ export function toCsv(report) {
   // IMPORT reads with. One writer and one reader that agree is what lets an
   // exported file be edited and sent back - see the note at the head of that
   // file.
-  return writeCsv(report.columns, report.rows);
+  return writeCsv(report.columns, rowsWithTotal(report));
+}
+
+/**
+ * The report's rows with the Total row last, labelled in the first column -
+ * what the CSV and the Excel download carry, so a file reads the same as the
+ * printed report.
+ */
+export function rowsWithTotal(report) {
+  const totals = report.columnTotals ?? columnTotals(report.columns, report.rows);
+  const rows = [...report.rows];
+  if (rows.length && Object.keys(totals).length) {
+    const first = report.columns[0]?.key;
+    rows.push({ ...(first ? { [first]: 'Total' } : {}), ...totals });
+  }
+  return rows;
+}
+
+/**
+ * Numeric columns that must NOT be added up in a report's Total row.
+ *
+ * A rate, an average, an age in days, a rank or a reorder level is a number,
+ * but the sum of fifty of them means nothing - and a Total row that prints
+ * one invites somebody to read it as a figure.
+ */
+const NOT_ADDITIVE = /rate|avg|days|turnaround|level|version|rank|competing/i;
+
+/**
+ * The Total row printed under a report and at the foot of its CSV: one sum
+ * per additive `qty` / `money` column, over EVERY row the filters matched -
+ * not one page. Columns that do not add up are left out of the object.
+ */
+export function columnTotals(columns, rows) {
+  const out = {};
+  for (const c of columns ?? []) {
+    if (c.format !== 'qty' && c.format !== 'money') continue;
+    if (c.total === false || NOT_ADDITIVE.test(c.key)) continue;
+    let sum = D(0);
+    let any = false;
+    for (const r of rows ?? []) {
+      const v = r[c.key];
+      if (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) continue;
+      sum = sum.plus(D(v));
+      any = true;
+    }
+    if (!any) continue;
+    out[c.key] = c.format === 'money' ? sum.toFixed(2) : sum.toDecimalPlaces(4).toFixed();
+  }
+  return out;
 }

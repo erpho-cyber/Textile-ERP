@@ -96,6 +96,7 @@ const FILTER_LABEL = {
   trackStatus: 'Status',
   mapStatus: 'Status',
   grnNo: 'GRN number',
+  invoiceNo: 'Invoice No',
   containerNo: 'Container',
   dateFrom: 'From',
   dateTo: 'To',
@@ -548,6 +549,40 @@ function ReportView({ descriptor, onBack, onCategory, options, initialFilters = 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
+  /**
+   * The whole report, fetched for printing only. The screen shows one page; a
+   * printed report is all of it. Cleared once the print dialog closes.
+   */
+  const [printData, setPrintData] = useState(null);
+  const [preparingPrint, setPreparingPrint] = useState(false);
+
+  async function printReport() {
+    setPreparingPrint(true);
+    setError('');
+    try {
+      setPrintData(await reportsApi.run(descriptor.key, { ...cleanFilters, page: 1, pageSize: PRINT_ALL }));
+    } catch (e) {
+      setError(e.message);
+      setPreparingPrint(false);
+    }
+  }
+
+  // Once the full report has rendered, open the print dialog; when it closes,
+  // drop the print copy so the screen goes back to its own page.
+  useEffect(() => {
+    if (!printData) return undefined;
+    const done = () => {
+      setPrintData(null);
+      setPreparingPrint(false);
+    };
+    window.addEventListener('afterprint', done, { once: true });
+    const id = window.requestAnimationFrame(() => window.print());
+    return () => {
+      window.cancelAnimationFrame(id);
+      window.removeEventListener('afterprint', done);
+    };
+  }, [printData]);
+
   /** The GRN opened from a row (fabric reports), by GRN header id. */
   const [drill, setDrill] = useState(null);
   // Arriving with one GRN number (`?grnNo=`) opens that GRN straight away.
@@ -630,7 +665,14 @@ function ReportView({ descriptor, onBack, onCategory, options, initialFilters = 
           <h1 className="rv-title">{descriptor.title}</h1>
         </div>
         <div className="rv-actions">
-          <ReportDownloads reportKey={descriptor.key} filters={cleanFilters} onError={setError} print />
+          <ReportDownloads
+            reportKey={descriptor.key}
+            filters={cleanFilters}
+            onError={setError}
+            print
+            onPrint={printReport}
+            printing={preparingPrint}
+          />
         </div>
       </div>
 
@@ -701,7 +743,17 @@ function ReportView({ descriptor, onBack, onCategory, options, initialFilters = 
               </div>
             )}
 
-            <ReportTable report={report} onDrill={(row) => setDrill(row.drill)} />
+            <div className="report-screen">
+              <ReportTable report={report} onDrill={(row) => setDrill(row.drill)} />
+            </div>
+
+            {/* The print copy: every row, not this page. Only exists while
+                printing, and only visible on paper - see `.report-print`. */}
+            {printData && (
+              <div className="report-print">
+                <ReportTable report={printData} totalLabel="Total" />
+              </div>
+            )}
 
             {report.meta && (
               <Pagination
@@ -721,6 +773,9 @@ function ReportView({ descriptor, onBack, onCategory, options, initialFilters = 
     </div>
   );
 }
+
+/** Asks the server for the whole report as one page. Matches its HARD_CAP. */
+const PRINT_ALL = 5000;
 
 /** The toolbar's glyphs - stroke icons in the sidebar's style. */
 const ICONS = {

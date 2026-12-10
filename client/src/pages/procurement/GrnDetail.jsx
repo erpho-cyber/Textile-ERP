@@ -32,7 +32,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { grns as grnApi, grnReversals as revApi } from '../../services/erp.js';
-import { Alert, PageHeader, Spinner } from '../../components/ui.jsx';
+import { Alert, PageHeader, Spinner, TextInput } from '../../components/ui.jsx';
 import TableWrap from '../../components/TableWrap.jsx';
 import { PartOfDocument } from './DocumentPages.jsx';
 import {
@@ -46,6 +46,63 @@ import {
   TraceChain,
 } from '../shared/Detail.jsx';
 import { fmtDate, fmtEnum, fmtMoney, fmtNum } from '../../utils/format.js';
+
+/**
+ * The vendor's invoice number, which often arrives days after the goods - so it
+ * can be added or corrected here after the receipt is posted. It is saved on
+ * every line of the delivery, so a search by it finds the whole receipt.
+ */
+function InvoiceNoField({ value, canEdit, busy, onSave }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? '');
+
+  if (!editing) {
+    return (
+      <span className="row" style={{ gap: 8, alignItems: 'center' }}>
+        {value || <span className="faint">Not entered</span>}
+        {canEdit && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              setDraft(value ?? '');
+              setEditing(true);
+            }}
+          >
+            {value ? 'Edit' : 'Add'}
+          </button>
+        )}
+      </span>
+    );
+  }
+
+  return (
+    <span className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <TextInput
+        id="grn-invoice-no"
+        value={draft}
+        maxLength={60}
+        autoFocus
+        onChange={(e) => setDraft(e.target.value)}
+        style={{ maxWidth: 200 }}
+      />
+      <button
+        type="button"
+        className="btn btn-sm btn-primary"
+        disabled={busy}
+        onClick={async () => {
+          const ok = await onSave(draft.trim().toUpperCase());
+          if (ok !== null) setEditing(false);
+        }}
+      >
+        {busy ? 'Saving…' : 'Save'}
+      </button>
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setEditing(false)}>
+        Cancel
+      </button>
+    </span>
+  );
+}
 
 export default function GrnDetail() {
   const { id } = useParams();
@@ -381,6 +438,18 @@ export default function GrnDetail() {
         <DetailSection title="Receipt">
           <Detail label="Date" value={fmtDate(grn.grnDate)} />
           <Detail label="Bill No" value={grn.billNo} />
+          <Detail
+            label="Invoice No"
+            showEmpty
+            value={
+              <InvoiceNoField
+                value={grn.invoiceNo}
+                canEdit={can('GRN.EDIT') && !grn.reversed}
+                busy={busy === 'invoice'}
+                onSave={(v) => act('invoice', () => grnApi.update(grn.id, { invoiceNo: v || null }))}
+              />
+            }
+          />
           <Detail label="Purpose" value={fmtEnum(grn.purpose)} />
           <Detail label="Location" value={grn.location} />
           <Detail label="Posted by" value={grn.postedByName} />
