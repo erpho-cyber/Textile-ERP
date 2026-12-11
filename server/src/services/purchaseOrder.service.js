@@ -105,6 +105,18 @@ const D = (v) => new Prisma.Decimal(v ?? 0);
 const ZERO = D(0);
 
 /**
+ * The GSM as the purchase order prints it: "510 gram", not "510 GSM". The
+ * master list stores "510 GSM" (a few rows hold "510" alone); the sheet the
+ * vendor reads states the fabric's weight in grams.
+ */
+function gsmInGrams(gsm) {
+  if (!gsm) return null;
+  const text = String(gsm).trim();
+  const bare = text.replace(/\s*gsm\s*$/i, '');
+  return /^\d+(\.\d+)?$/.test(bare) ? `${bare} gram` : text;
+}
+
+/**
  * Excess ceilings, as fractions.
  *
  * The PO sheet writes "2-3%" beside the Excess Allowed column, and the process
@@ -1763,7 +1775,7 @@ export async function printDocument(headerId) {
        * differed between them would read as a difference in the goods.
        */
       description: [l.item, l.subCategory, l.accessoriesItem,
-        l.size ? `Size ${l.size}` : null, l.content, l.gsm, l.count, l.colorCode]
+        l.size ? `Size ${l.size}` : null, l.content, gsmInGrams(l.gsm), l.count, l.colorCode]
         .filter(Boolean)
         .join(' / '),
       excessAllowedPct: D(l.excessAllowed).mul(100).toFixed(2),
@@ -2570,7 +2582,7 @@ export async function printView(id) {
       accessoriesItem: po.accessoriesItem,
       size: po.size,
       description: [po.item, po.subCategory, po.accessoriesItem,
-        po.size ? `Size ${po.size}` : null, po.content, po.gsm, po.count, po.colorCode]
+        po.size ? `Size ${po.size}` : null, po.content, gsmInGrams(po.gsm), po.count, po.colorCode]
         .filter(Boolean)
         .join(' / '),
       hsnCode: po.hsnCode,
